@@ -9,15 +9,15 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
     ports:
-      - "${WEBUI_PORT:-6868}:6868"
+      - '${WEBUI_PORT:-6868}:6868'
     environment:
       PUID: ${PUID:-99}
       PGID: ${PGID:-100}
-      UMASK: "${UMASK:-002}"
+      UMASK: '${UMASK:-002}'
       TZ: ${TZ:-Europe/Stockholm}
       AUTH: ${AUTH:-on}
       PARSER_HOST: parser
-      PARSER_PORT: "5000"
+      PARSER_PORT: '5000'
       CHIX_MEDIA_ROOT: /data/media
       CHIX_BACKUP_ROOT: /subtitle-backup
     volumes:
@@ -34,4 +34,4 @@ services:
       dockerfile: Dockerfile.parser
     restart: unless-stopped
     expose:
-      - "5000"
+      - '5000'

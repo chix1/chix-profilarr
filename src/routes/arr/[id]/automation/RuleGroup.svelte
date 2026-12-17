@@ -1,4 +1,6 @@
 <script lang="ts">
+	import FormInput from '$ui/form/FormInput.svelte';
+	import NativeChoice from '$ui/form/NativeChoice.svelte';
 	import Button from '$ui/button/Button.svelte';
 	import RuleGroup from './RuleGroup.svelte';
 	import {
@@ -11,6 +13,7 @@
 		type Condition
 	} from '$shared/chix/rules';
 	export let group: Group;
+	export let prefix: string;
 	export let depth = 0;
 	function change(i: number, f: Field) {
 		group.children[i] = {
@@ -30,11 +33,11 @@
 	class="mt-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-900"
 >
 	<div class="flex flex-wrap items-center gap-2">
-		<select aria-label="Logical operator" bind:value={group.join}>
+		<NativeChoice hideLabel label="Logical operator" bind:value={group.join}>
 			<option value="AND">AND · all</option><option value="OR">OR · any</option><option value="NOT"
 				>NOT · invert all</option
 			>
-		</select>
+		</NativeChoice>
 		<Button
 			text="+ Condition"
 			size="xs"
@@ -50,27 +53,30 @@
 	{#each group.children as child, i}
 		<div class="mt-2 flex flex-wrap items-center gap-2">
 			{#if 'join' in child}
-				<div class="min-w-0 grow"><RuleGroup bind:group={child} depth={depth + 1} /></div>
+				<div class="min-w-0 grow">
+					<RuleGroup prefix={prefix + '-' + i} bind:group={child} depth={depth + 1} />
+				</div>
 			{:else}
-				<select
-					aria-label="Metadata"
+				<NativeChoice
+					hideLabel
+					label="Metadata"
 					value={child.field}
-					on:change={(e) => change(i, e.currentTarget.value as Field)}
+					on:change={(e) => change(i, (e.currentTarget as HTMLSelectElement).value as Field)}
 				>
 					{#each Object.entries(types) as [label, fields]}
 						<optgroup {label}
 							>{#each fields as f}<option value={f}>{fieldSpec(f).label}</option>{/each}</optgroup
 						>
 					{/each}
-				</select>
-				<select aria-label="Comparison" bind:value={child.op}>
+				</NativeChoice>
+				<NativeChoice hideLabel label="Comparison" bind:value={child.op}>
 					{#each fieldSpec(child.field).operators as op}<option value={op.id}>{op.label}</option
 						>{/each}
-				</select>
+				</NativeChoice>
 				{#if !child.op.startsWith('is ')}
 					{#if kind(child.field) === 'boolean'}
-						<select aria-label="Value" bind:value={child.value}
-							><option value="true">True</option><option value="false">False</option></select
+						<NativeChoice hideLabel label="Value" bind:value={child.value}
+							><option value="true">True</option><option value="false">False</option></NativeChoice
 						>
 					{:else}
 						{@const type =
@@ -79,30 +85,30 @@
 								: kind(child.field) === 'date'
 									? 'date'
 									: 'text'}
-						<input
-							aria-label="Value"
-							class="min-w-24 grow"
+						<FormInput
+							label="Value"
+							name={prefix + '-v-' + i}
+							hideLabel
 							{type}
-							step="any"
 							value={child.value}
 							placeholder={kind(child.field) === 'list' ? 'Comedy, Drama' : 'Value'}
-							on:input={(e) => value(i, 'value', e.currentTarget.value)}
+							on:input={(e) => value(i, 'value', e.detail)}
 						/>
 						{#if child.op === 'between'}
-							<input
-								aria-label="Upper bound"
-								class="min-w-24 grow"
+							<FormInput
+								label="Upper bound"
+								name={prefix + '-to-' + i}
+								hideLabel
 								{type}
-								step="any"
 								value={child.to ?? ''}
 								placeholder="Upper bound"
-								on:input={(e) => value(i, 'to', e.currentTarget.value)}
+								on:input={(e) => value(i, 'to', e.detail)}
 							/>
 						{:else if child.op === 'within last'}
-							<select aria-label="Period" bind:value={child.unit}
+							<NativeChoice hideLabel label="Period" bind:value={child.unit}
 								><option value="days">Days</option><option value="months">Months</option><option
 									value="years">Years</option
-								></select
+								></NativeChoice
 							>
 						{/if}
 					{/if}

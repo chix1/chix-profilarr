@@ -8,29 +8,29 @@ branch is develop, which contains changes awaiting stable release.
 
 ## What already exists
 
-* [Architecture](../ARCHITECTURE.md), [development](../DEVELOPMENT.md) and
+- [Architecture](../ARCHITECTURE.md), [development](../DEVELOPMENT.md) and
   [contributing](../CONTRIBUTING.md) describe Deno 2.9.8, SvelteKit, Svelte 5,
   Tailwind 4, Node 22, SQLite WAL, .NET 8 and Deno unit tests. Docker compiles
   server.js and a Deno executable. The entrypoint handles secrets, ownership,
   umask and signals. Keep it.
-* src/hooks.server.ts initializes config, pending restore, migrations, auth,
+- src/hooks.server.ts initializes config, pending restore, migrations, auth,
   PCD caches and the dispatcher. Use the authenticated Arr layout and session
   routes. Do not change login, PCD schemas, profile sync or score authoring.
   Store fork state in additional SQLite tables. Upstream migrations end at 076.
-* src/lib/server/utils/arr/clients supports batched Radarr files, Sonarr
+- src/lib/server/utils/arr/clients supports batched Radarr files, Sonarr
   episodes and files, tags, profiles and interactive releases. Library projections
   normalize absent scores to zero and flatten identities. Use typed raw responses
   for decisions. Reuse the release date resolver and the existing clients.
-* src/lib/shared/upgrades/filters.ts, server/upgrades/processor.ts, preview.ts,
+- src/lib/shared/upgrades/filters.ts, server/upgrades/processor.ts, preview.ts,
   sonarrScores.ts and cooldown.ts provide filters, selectors, dry runs and search
   handling. Existing live searches invoke MoviesSearch or SeriesSearch. They
   cannot enforce a per-release byte budget. Add an explicit candidate path,
   preserve normal searches and gate both with a verified subtitle snapshot.
   Missing-aware rules need three-valued logic even under negation.
-* src/lib/server/jobs registers handlers, deduplicates scheduled work, recovers
+- src/lib/server/jobs registers handlers, deduplicates scheduled work, recovers
   interrupted jobs and broadcasts progress. Integrate there. Use existing
   logger and activity events. Add durable intent records before external writes.
-* Related open issues reviewed include [profile automation](https://github.com/Dictionarry-Hub/profilarr/issues/369),
+- Related open issues reviewed include [profile automation](https://github.com/Dictionarry-Hub/profilarr/issues/369),
   [filter backoff](https://github.com/Dictionarry-Hub/profilarr/issues/398) and
   [episode views](https://github.com/Dictionarry-Hub/profilarr/issues/582).
   Revisit this boundary before merging future releases.

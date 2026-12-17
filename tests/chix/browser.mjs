@@ -26,11 +26,11 @@ try {
 	await button('Add rule').click();
 	await page.getByLabel('Target profile').selectOption({ label: 'Economy' });
 	await page.getByLabel('Value', { exact: true }).fill('Drama');
-	await page.getByLabel('Enable profile and replacement actions', { exact: false }).check();
+	await page.getByRole('switch', { name: /Enable profile and replacement actions/ }).click();
 	await button('Save settings').click();
 	await page.getByText('Settings saved', { exact: true }).waitFor();
 	await button('Preview').first().click();
-	await page.getByText('Paper Moon Fixture', { exact: true }).waitFor();
+	await page.locator('article strong').filter({ hasText: 'Paper Moon Fixture' }).waitFor();
 	await page.getByText('HD → Economy').waitFor();
 	await page.getByText('Metadata and manual actions').click();
 	await button('Inspect releases').click();

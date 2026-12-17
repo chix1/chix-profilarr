@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Toggle from '$ui/toggle/Toggle.svelte';
+	import FormInput from '$ui/form/FormInput.svelte';
+	import NativeChoice from '$ui/form/NativeChoice.svelte';
 	import { onMount } from 'svelte';
 	import type { PageData } from './$types';
 	import type { preview } from '$lib/server/chix/profiles';
@@ -213,13 +216,7 @@
 	</StickyCard>
 	<div class="mb-5 flex flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-700">
 		{#each tabs as text, i}
-			<button
-				class="cursor-pointer border-b-2 px-3 py-3 font-medium {i === tab
-					? 'border-accent-500 text-accent-600 dark:text-accent-400'
-					: 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-200'}"
-				aria-pressed={i === tab}
-				on:click={() => (tab = i)}>{text}</button
-			>
+			<Button {text} variant={i === tab ? 'primary' : 'ghost'} on:click={() => (tab = i)} />
 		{/each}
 	</div>
 	{#if busy || notice || dirty}
@@ -255,16 +252,19 @@
 				</div>
 				{#if time}
 					<div class="options">
-						<input
-							aria-label="Filter titles"
+						<FormInput
+							name="filter-titles"
+							hideLabel
+							label="Filter titles"
 							placeholder="Find a title"
 							bind:value={filter}
 							on:input={() => (page = 0)}
 						/>
-						<label
-							><input type="checkbox" bind:checked={changesOnly} on:change={() => (page = 0)} /> Proposed
-							changes only</label
-						>
+						<Toggle
+							bind:checked={changesOnly}
+							on:change={() => (page = 0)}
+							label="Proposed changes only"
+						/>
 						<Button
 							text="Select eligible page"
 							disabled={stale || locked}
@@ -289,15 +289,18 @@
 					{#each visible as t}
 						<article>
 							<div class="flex flex-wrap items-center justify-between gap-3">
-								<label
-									><input
-										type="checkbox"
+								<div class="flex items-center gap-2">
+									<Toggle
+										ariaLabel={'Select ' + t.title}
 										disabled={stale || locked || !!t.blocked}
-										value={t.id}
-										bind:group={selected}
-									/> <strong>{t.title}</strong>
-									{t.facts.year ?? ''}</label
-								>
+										checked={selected.includes(t.id)}
+										on:change={(e) =>
+											(selected = e.detail
+												? [...selected, t.id]
+												: selected.filter((id) => id !== t.id))}
+									/><strong>{t.title}</strong>
+									{t.facts.year ?? ''}
+								</div>
 								<span
 									>{name(t.current, profiles)} → <strong>{name(t.target, profiles)}</strong></span
 								>
@@ -336,10 +339,10 @@
 									{/each}
 								</div>
 								<div class="options">
-									<select aria-label="Manual profile" bind:value={overrides[t.id]}
+									<NativeChoice hideLabel label="Manual profile" bind:value={overrides[t.id]}
 										><option value={undefined}>Select profile</option>{#each profiles as p}<option
 												value={p.id}>{p.name}</option
-											>{/each}</select
+											>{/each}</NativeChoice
 									>
 									<Button
 										text="Assign manually"
@@ -352,10 +355,10 @@
 											on:click={() => change([t], t.previous!)}
 										/>{/if}
 									{#if t.seasons.length}
-										<select aria-label="Search season" bind:value={seasons[t.id]}
+										<NativeChoice hideLabel label="Search season" bind:value={seasons[t.id]}
 											><option value={undefined}>Choose season</option>{#each t.seasons as n}<option
 													value={n}>Season {n}</option
-												>{/each}</select
+												>{/each}</NativeChoice
 										>
 									{/if}
 									<Button
@@ -483,8 +486,10 @@
 			<section>
 				<h2>Backup catalog</h2>
 				<div class="options">
-					<input
-						aria-label="Find subtitle"
+					<FormInput
+						name="find-subtitle"
+						hideLabel
+						label="Find subtitle"
 						placeholder="Filename or media ID"
 						bind:value={term}
 					/><Button
@@ -699,31 +704,6 @@
 		font-size: 0.84rem;
 		font-weight: 500;
 		min-width: 0;
-	}
-	.chix :global(input:not([type='checkbox'])),
-	.chix :global(select) {
-		min-width: 0;
-		max-width: 100%;
-		border: 1px solid #a3a3a370;
-		border-radius: 0.6rem;
-		padding: 0.5rem 0.65rem;
-		background: transparent;
-		color: inherit;
-		font-weight: 400;
-	}
-	.chix :global(label input:not([type='checkbox'])),
-	.chix :global(label select) {
-		display: block;
-		width: 100%;
-		margin-top: 0.34rem;
-	}
-	.chix :global(input[type='checkbox']) {
-		accent-color: var(--accent-500);
-		vertical-align: middle;
-		margin-right: 0.32rem;
-	}
-	:global(.dark) .chix :global(select) {
-		color-scheme: dark;
 	}
 	.chix article {
 		border-top: 1px solid #a3a3a355;

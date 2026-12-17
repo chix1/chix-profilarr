@@ -6,7 +6,8 @@ import { scheduleChix } from '$jobs/chixSchedule.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
-	if (!locals.apiKey) return json({ error: 'Use a Subtitle Events write API key.' }, { status: 403 });
+	if (!locals.apiKey)
+		return json({ error: 'Use a Subtitle Events write API key.' }, { status: 403 });
 	const id = Number(params.id);
 	const a = arrInstancesQueries.getById(id);
 	if (!a?.enabled || !settings(id).config.protect)
