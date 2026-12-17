@@ -92,12 +92,21 @@ Deno.test('Season pack compares aggregate to aggregate and limits to episode ave
 		mappedSeriesId: 10,
 		mappedSeasonNumber: 2,
 		mappedEpisodeNumbers: [1, 2, 3, 4],
+		mappedEpisodeInfo: episodes,
 		size: 6e9
 	};
 	const result = assess(series, profile, pack, { ...s, maxGB: 2, perMinutes: 45 }, 2);
 	assertEquals(result.saving, 6e9);
 	assertEquals(result.perEpisode, 1.5e9);
 	assertThrows(() => assess(series, profile, { ...pack, mappedEpisodeNumbers: [1, 2] }, s, 2));
+	for (const patch of [
+		{ mappedEpisodeNumbers: [1, 2, 3, 4, 4] },
+		{ mappedEpisodeInfo: undefined },
+		{ mappedEpisodeInfo: [...episodes.slice(0, 3), { ...episodes[3], seasonNumber: 3 }] },
+		{ mappedEpisodeInfo: [...episodes.slice(0, 3), { ...episodes[3], id: 99 }] },
+		{ mappedEpisodeInfo: [...episodes.slice(0, 3), episodes[1]] }
+	])
+		assertThrows(() => assess(series, profile, { ...pack, ...patch }, s, 2));
 	episodes[1].hasFile = false;
 	assertThrows(() => assess(series, profile, pack, s, 2));
 });

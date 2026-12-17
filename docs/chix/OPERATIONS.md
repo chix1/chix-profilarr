@@ -169,7 +169,10 @@ missing size blocks selection. Codec and HDR filters depend on release name and
 custom format tokens, which cannot verify the actual contents before import.
 
 For a pack, require a complete monitored mapping and all affected files to be
-present. Count each existing file once. Reject a partial multi-episode file.
+present. Chix checks each ID, season and episode number against Sonarr's
+[mappedEpisodeInfo](https://github.com/Sonarr/Sonarr/blob/main/src/Sonarr.Api.V3/Indexers/ReleaseResource.cs).
+Versions that omit these details cannot submit packs. Mixed seasons, duplicate
+episodes and partial multi-episode files are blocked. Count each file once.
 Absolute and percentage savings use aggregate bytes. Size limits and preferred
 ranges use the estimated episode average, multiplied by reference minutes
 divided by runtime when scaling is enabled. A 6 GB four-episode pack averages

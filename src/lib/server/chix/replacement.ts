@@ -48,6 +48,7 @@ export interface Release {
 	mappedSeriesId?: number | null;
 	mappedSeasonNumber?: number | null;
 	mappedEpisodeNumbers?: number[] | null;
+	mappedEpisodeInfo?: { id: number; seasonNumber: number; episodeNumber: number }[] | null;
 	fullSeason?: boolean;
 }
 function group(p: Profile, id?: number) {
@@ -124,7 +125,12 @@ export function assess(t: Title, p: Profile, r: Release, s: Settings, season?: n
 			r.mappedSeriesId === t.id && r.mappedSeasonNumber === season,
 			'Ambiguous series mapping'
 		);
+		ensure(Array.isArray(r.mappedEpisodeNumbers), 'Missing mapped episodes');
 		const numbers = new Set(r.mappedEpisodeNumbers);
+		ensure(
+			numbers.size === r.mappedEpisodeNumbers.length,
+			'Duplicate or cross-season episode mapping'
+		);
 		const all = t.episodes.filter((e) => e.seasonNumber === season);
 		const eps = all.filter((e) => numbers.has(e.episodeNumber));
 		ensure(
@@ -134,6 +140,24 @@ export function assess(t: Title, p: Profile, r: Release, s: Settings, season?: n
 				eps.every((e) => e.hasFile && e.monitored),
 			'Incomplete or missing episodes in pack'
 		);
+		// Sonarr takes mappedSeasonNumber from only the first mapped episode.
+		// Validate every member of a pack against the live episode IDs.
+		if (r.fullSeason || numbers.size > 1 || r.mappedEpisodeInfo != null) {
+			const mapped = r.mappedEpisodeInfo;
+			ensure(
+				Array.isArray(mapped) && mapped.length === eps.length,
+				'Incomplete pack identity. Check Sonarr episode mapping support.'
+			);
+			const expected = new Map(eps.map((e) => [e.id, e.episodeNumber]));
+			for (const e of mapped) {
+				ensure(
+					e.seasonNumber === season && expected.has(e.id) && expected.get(e.id) === e.episodeNumber,
+					'Mismatched season or episode ID'
+				);
+				expected.delete(e.id);
+			}
+			ensure(!expected.size, 'Incomplete pack mapping');
+		}
 		const ids = new Set(eps.map((e) => e.episodeFileId));
 		files = t.files.filter((f) => ids.has(f.file));
 		count = eps.length;
@@ -200,7 +224,7 @@ export function assess(t: Title, p: Profile, r: Release, s: Settings, season?: n
 				t.id,
 				t.external,
 				t.current,
-				files.map((f) => [f.file, f.size, f.score]),
+				files.map((f) => [f.file, f.size, f.score, f.identity, f.episodes.map((e) => e.id)]),
 				r.guid,
 				r.indexerId,
 				r.title,
