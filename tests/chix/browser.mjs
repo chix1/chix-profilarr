@@ -1,3 +1,4 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:16868';
@@ -42,6 +43,24 @@ try {
 	await page.getByText('Economy → Economy').waitFor();
 	await button('Subtitle Protection').click();
 	await page.getByText('Backup catalog').waitFor();
+	// Audio-only RIFF header in a disposable probe fixture. No encoding or real media.
+	const media = process.env.CHIX_MEDIA;
+	assert.equal(media, process.env.RUNNER_TEMP + '/chix-media');
+	const stub = Buffer.from(
+		'524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000',
+		'hex'
+	);
+	const subtitle = '1\n00:00:00,000 --> 00:00:01,000\nHej!\n';
+	const create = (name, data) => writeFile(media + '/' + name, data, { flag: 'wx' });
+	await create('Movie.mkv', stub);
+	await create('Movie.sv.srt', subtitle);
+	await button('Back up library').click();
+	await page.getByText('Movie.sv.srt', { exact: true }).waitFor();
+	await create('Imported.mkv', stub);
+	await button('Restore').click();
+	await page.getByText('Restored. Check timing in Activity.', { exact: true }).waitFor();
+	assert.equal(await readFile(media + '/Imported.sv.srt', 'utf8'), subtitle);
+	console.log('Verified mounted subtitle backup, ffprobe and renamed sidecar restore.');
 	await button('Storage Overview').click();
 	await page.getByText('Confirmed savings').waitFor();
 	await page.setViewportSize({ width: 390, height: 844 });

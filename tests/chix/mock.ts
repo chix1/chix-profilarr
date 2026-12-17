@@ -39,18 +39,21 @@ Deno.serve({ port: 7878 }, async (req) => {
 			return json([movie]);
 		case '/movie/10':
 			return json(movie);
-		case '/moviefile':
+		case '/moviefile': {
+			const newer = await Deno.stat('/data/media/Imported.mkv').catch(() => null);
+			const original = await Deno.stat('/data/media/Movie.mkv').catch(() => null);
 			return json([
 				{
-					id: 30,
+					id: newer ? 31 : 30,
 					movieId: 10,
-					size: 28e9,
-					path: '/data/media/Movie.mkv',
+					size: newer?.size ?? original?.size ?? 28e9,
+					path: newer ? '/data/media/Imported.mkv' : '/data/media/Movie.mkv',
 					quality,
 					customFormats: [],
 					customFormatScore: 0
 				}
 			]);
+		}
 		case '/movie/editor': {
 			const body = await req.json();
 			if (req.method !== 'PUT' || body.movieIds?.[0] !== 10)

@@ -5,8 +5,27 @@ based on v2.3.1. AGPL-3.0. Modifications by Chix-Profilarr contributors, 2026-12
 [Source and history](https://github.com/chix1/chix-profilarr) ·
 [Implementation plan](docs/chix/PLAN.md) · [License](LICENSE)
 
-Use this fork's Compose file for local builds. The upstream README follows for
-reference and its image names install upstream Profilarr.
+[Unraid installation](docs/chix/UNRAID.md) · [Operator guide](docs/chix/OPERATIONS.md) ·
+[Backup and upstream merges](docs/chix/UPGRADING.md) · [Changes](CHANGELOG.md)
+
+Chix adds **Automation** to each Radarr and Sonarr instance. Use Dynamic
+Profiles for rule previews, Subtitle Protection for external sidecars and
+Storage Overview for candidate-specific searches. Existing profile authoring,
+PCDs, sync and login stay in Profilarr. Arr handles media downloads and imports.
+
+**Development build.** All new automation starts off. Test on disposable data
+and verify the backup catalog before enabling replacements. The source-build
+[Compose project](compose.chix.yml) mounts media read-only by default.
+
+```sh
+export CHIX_COMMIT="$(git rev-parse HEAD)"
+docker compose -f compose.chix.yml up -d --build --wait
+```
+
+## Upstream Profilarr README
+
+The original overview follows for reference. Its image names install upstream
+Profilarr. Use the Chix installation link above for this fork.
 
 <br>
 
