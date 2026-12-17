@@ -895,7 +895,7 @@ export interface operations {
 				};
 				content?: never;
 			};
-			/** @description Arr write permission required */
+			/** @description Subtitle Events write permission required */
 			403: {
 				headers: {
 					[name: string]: unknown;

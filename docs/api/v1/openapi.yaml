@@ -23,6 +23,8 @@ tags:
     description: Job queue status and polling
   - name: Backups
     description: Backup creation, listing, download, upload, and settings
+  - name: Subtitle Events
+    description: Wake protected import reconciliation
   - name: Arr
     description: Arr instance management, library, and sync endpoints
   - name: Databases
@@ -37,7 +39,7 @@ security:
 paths:
   /arr/{id}/import:
     post:
-      tags: [Arr]
+      tags: [Subtitle Events]
       x-permission: write
       operationId: notifyChixImport
       summary: Schedule protected library reconciliation
@@ -65,7 +67,7 @@ paths:
         '200':
           description: Test or ignored event
         '403':
-          description: Arr write permission required
+          description: Subtitle Events write permission required
   /arr:
     $ref: './paths/arr.yaml#/instances'
   /databases:

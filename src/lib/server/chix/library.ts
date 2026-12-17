@@ -17,7 +17,11 @@ import { cache, cached, day, ensure } from './store.ts';
 
 export const GB = 1e9;
 export type Profile = ArrQualityProfile & { minUpgradeFormatScore?: number };
-export type FileInfo = (RadarrMovieFile | SonarrEpisodeFile) & { path?: string; edition?: string };
+export type FileInfo = (RadarrMovieFile | SonarrEpisodeFile) & {
+	path?: string;
+	edition?: string;
+	sceneName?: string;
+};
 export type Media = {
 	identity: string;
 	item: number;
@@ -34,6 +38,7 @@ export type Media = {
 	score?: number;
 	codec?: string;
 	resolution?: number;
+	scene?: string;
 	date?: string;
 	runtime?: number;
 };
@@ -115,6 +120,7 @@ export function normalize(
 			score: score(f, profile),
 			codec: f.mediaInfo?.videoCodec,
 			resolution: f.quality?.quality?.resolution,
+			scene: f.sceneName,
 			date: f.dateAdded,
 			runtime: row.runtime
 		};

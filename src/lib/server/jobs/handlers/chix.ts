@@ -5,6 +5,7 @@ import { notificationManager } from '$notifications/NotificationManager.ts';
 import { NotificationTypes } from '$notifications/types.ts';
 import { logger } from '$logger/logger.ts';
 import { connect, library } from '../../chix/library.ts';
+import { automate, confirmImports } from '../../chix/replacement.ts';
 import { assign } from '../../chix/profiles.ts';
 import { enrich } from '../../chix/providers.ts';
 import { scan } from '../../chix/protection.ts';
@@ -23,6 +24,7 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 			const client = connect(a);
 			try {
 				const lib = await library(a, client, s, true);
+				confirmImports(id, lib);
 				const report = s.protect ? await scan(id, s, lib, false, ctx?.progress) : null;
 				if (report?.failures) {
 					await notificationManager.notify({
@@ -39,6 +41,8 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 						await enrich(id, lib.items, s, secrets);
 						results.push(...(await assign(a, client, s, lib)));
 					}
+					if (s.replace && s.autoReplace && !results.length && (await automate(a, client, s, lib)))
+						results.push('Replacement submitted');
 					put(id, 'nextAutomation', Date.now() + s.interval * 60000);
 				}
 				return `${lib.items.length} titles · ${report?.files ?? 0} files checked · ${report?.failures ?? 0} failed · ${results.length} actions`;
