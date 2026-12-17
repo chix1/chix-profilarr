@@ -49,6 +49,11 @@ export function guard(
 	if (target === t.current) return 'Already assigned';
 	if (manual) return '';
 	const last = changes[0];
+	// A second closed cycle requires an explicit override, even months later.
+	const lastManual = changes.findIndex((e) => e.detail === 'Manual override');
+	const automatic = lastManual < 0 ? changes : changes.slice(0, lastManual);
+	if (automatic.filter((e) => e.previous === target).length >= 2)
+		return 'Repeated cycle · manual review required';
 	if (last && last.status !== 'applied') return 'Review unresolved assignment';
 	if (last && last.target !== t.current) return 'External profile change · review manually';
 	if (last && now - last.time < s.cooldownHours * hour) return 'Minimum interval';
@@ -142,10 +147,13 @@ export async function assign(
 	const limit = Math.min(s.perRun, s.perDay - budget(a.id, 'profile'));
 	if (approved) ensure(approved.length <= limit, 'Selection exceeds run or daily limit.');
 	const requests = approved ?? proposals.filter((p) => !p.blocked).slice(0, Math.max(0, limit));
+	ensure(new Set(requests.map((r) => r.id)).size === requests.length, 'Duplicate selection.');
+	const lookup = new Map(lib.items.map((t) => [t.id, t]));
+	const decisions = new Map(proposals.map((p) => [p.id, p]));
 	const outcome: string[] = [];
 	for (const req of requests) {
-		const t = lib.items.find((x) => x.id === req.id);
-		const p = proposals.find((x) => x.id === req.id);
+		const t = lookup.get(req.id);
+		const p = decisions.get(req.id);
 		if (
 			!t ||
 			!p ||

@@ -97,10 +97,17 @@ export function normalize(
 			: tv?.imdbId;
 	const warnings: string[] = [];
 	const released = m ? resolveRadarrInitialReleaseDate(m) : tv?.firstAired;
+	const byFile = new Map<number, SonarrEpisode[]>();
+	for (const e of episodes) {
+		const group = byFile.get(e.episodeFileId) ?? [];
+		group.push(e);
+		byFile.set(e.episodeFileId, group);
+	}
+	const fileIds = new Set(files.map((f) => f.id));
 	const media = files.map((f) => {
-		const eps = episodes
-			.filter((e) => e.episodeFileId === f.id)
-			.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+		const eps = (byFile.get(f.id) ?? []).sort(
+			(a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber
+		);
 		const suffix = movie ? '' : eps.map((e) => `S${e.seasonNumber}E${e.episodeNumber}`).join('+');
 		const identity = `${row.id}:${external}:${suffix}`;
 		const path = f.path || (row.path && f.relativePath ? row.path + '/' + f.relativePath : '');
@@ -132,7 +139,7 @@ export function normalize(
 	if (
 		(hasFile && !files.length) ||
 		(count != null && count !== files.length) ||
-		episodes.some((e) => e.hasFile && !files.some((f) => f.id === e.episodeFileId))
+		episodes.some((e) => e.hasFile && !fileIds.has(e.episodeFileId))
 	)
 		warnings.push('Incomplete file inventory');
 	if (!external || media.some((f) => !f.path || !f.size || (!movie && !f.episodes.length)))

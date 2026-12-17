@@ -169,6 +169,6 @@ export function budget(id: number, kind: string) {
 		Date.now() - day
 	)!.n;
 }
-export function writable(instance: number, s: Settings) {
+export function writable(_instance: number, s: Settings) {
 	ensure(!paused() && s.enabled, 'Automation paused or instance excluded.');
 }

@@ -43,12 +43,16 @@
 
 	$: otherTabs = [
 		driftTab,
-		...(['radarr','sonarr'].includes(data.instance.type)?[{
-			label:'Automation',
-			href:`/arr/${instanceId}/automation`,
-			active:currentPath.includes('/automation'),
-			icon:Workflow
-		}]:[]),
+		...(['radarr', 'sonarr'].includes(data.instance.type)
+			? [
+					{
+						label: 'Automation',
+						href: `/arr/${instanceId}/automation`,
+						active: currentPath.includes('/automation'),
+						icon: Workflow
+					}
+				]
+			: []),
 		{
 			label: 'Upgrades',
 			href: `/arr/${instanceId}/upgrades`,

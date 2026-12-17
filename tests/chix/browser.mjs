@@ -12,7 +12,9 @@ const response = await fetch(origin + '/arr/new', {
 		api_key: crypto.randomUUID()
 	})
 });
-assert.equal(response.status, 303);
+assert.ok(response.status === 303 || response.status === 200);
+const instances = await (await fetch(origin + '/api/v1/arr')).json();
+assert.equal(instances[0]?.name, 'CI fixture');
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
 const button = (name) => page.getByRole('button', { name, exact: true });

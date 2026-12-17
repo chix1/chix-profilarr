@@ -2,7 +2,7 @@ import { db } from '$db/db.ts';
 import { csv } from '$shared/chix/rules.ts';
 import type { Settings } from '$shared/chix/settings.ts';
 import type { Media, Title } from './library.ts';
-import { ensure, history, message, paused, Problem } from './store.ts';
+import { ensure, history, message, paused, Problem, day, state, put } from './store.ts';
 import {
 	type Roots,
 	type Track,
@@ -77,10 +77,35 @@ function validateMedia(m: Media) {
 		'Missing stable movie or episode identity.'
 	);
 }
-export async function backup(id: number, s: Settings, r: Roots, m: Media) {
+// Serialize object creation and catalog pruning across instances sharing a volume.
+let pending = Promise.resolve();
+async function catalog<T>(fn: () => Promise<T>) {
+	const result = pending.then(fn);
+	pending = result.then(
+		() => {},
+		() => {}
+	);
+	return await result;
+}
+export function backup(id: number, s: Settings, r: Roots, m: Media, incremental = false) {
+	return catalog(() => snapshot(id, s, r, m, incremental));
+}
+async function snapshot(id: number, s: Settings, r: Roots, m: Media, incremental: boolean) {
 	validateMedia(m);
 	const { path, stamp } = await mediaPath(r, s, m);
 	const list = await sidecars(r, path);
+	const meta = [];
+	for (const file of list) {
+		const st = await Deno.lstat(file.path);
+		meta.push([file.name, st.size, st.mtime?.getTime(), st.ctime?.getTime()]);
+	}
+	const key = 'inventory:' + m.identity;
+	const signature = hash(JSON.stringify([m.file, m.path, stamp, meta]));
+	const previous = state<{ signature: string; verified: number } | null>(id, key, null);
+	if (incremental && previous?.signature === signature && Date.now() - previous.verified < day) {
+		const record = remember(id, m);
+		if (record && record.status !== 'failed') return list.length;
+	}
 	const prior = versions(id, m.identity);
 	const rows = [];
 	for (const file of list) {
@@ -151,6 +176,7 @@ export async function backup(id: number, s: Settings, r: Roots, m: Media) {
 		!list.some((f) => f.ext === '.idx' && !list.some((p) => p.stem === f.stem && p.ext === '.sub')),
 		'Incomplete IDX/SUB pair'
 	);
+	put(id, key, { signature, verified: now });
 	return list.length;
 }
 export async function preflight(id: number, s: Settings, r: Roots, t: Title) {
@@ -172,7 +198,7 @@ export function eligible(s: Settings, v: Version, embedded: Track[], manual = fa
 		return false;
 	if (v.language === 'en') {
 		if (s.english === 'bazarr') return false;
-		if (s.english === 'external' || (s.english === 'manual' && v.pinned)) return true;
+		if (s.english === 'external' || (s.english === 'manual' && v.origin === 'manual')) return true;
 	}
 	return !embedded.some((e) => same(v, e));
 }
@@ -271,7 +297,7 @@ export async function reconcile(
 	baz?: Bazarr,
 	probe = inspect
 ) {
-	await backup(id, s, r, m);
+	await backup(id, s, r, m, true);
 	const record = remember(id, m)!;
 	if (!record.previous || Date.now() < Math.max(record.since + s.settleSeconds * 1000, record.due))
 		return;
@@ -326,7 +352,10 @@ export async function reconcile(
 }
 // Retention is an explicit action. Never remove the latest version of any file,
 // a pinned version, or anything associated with an unsettled import.
-export async function prune(id: number, s: Settings, r: Roots) {
+export function prune(id: number, s: Settings, r: Roots) {
+	return catalog(() => pruneVersions(id, s, r));
+}
+async function pruneVersions(id: number, s: Settings, r: Roots) {
 	ensure(s.keep > 0, 'Unlimited retention is enabled.');
 	const stale = db.query<Version>(
 		`SELECT * FROM (

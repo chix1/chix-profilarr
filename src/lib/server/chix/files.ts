@@ -4,6 +4,7 @@ import { ensure, Problem } from './store.ts';
 import type { Media } from './library.ts';
 import type { Settings } from '$shared/chix/settings.ts';
 
+const videoPattern = /\.(mkv|mp4|avi|m4v|ts|mov|webm|mpg|mpeg|m2ts|wmv|flv|ogm)$/i;
 export const subtitlePattern = /\.(srt|ass|ssa|vtt|idx|sub|sup|smi|sbv)$/i;
 export const hash = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const languages: Record<string, string> = {
@@ -86,10 +87,7 @@ export async function mediaPath(r: Roots, s: Settings, f: Media) {
 	await safety(r.media, path);
 	const stat = await Deno.lstat(path);
 	ensure(
-		stat.isFile &&
-			stat.size > 0 &&
-			stat.size === f.size &&
-			/\.(mkv|mp4|avi|m4v|ts|mov|webm|mpg|mpeg|m2ts|wmv|flv|ogm)$/i.test(path),
+		stat.isFile && stat.size > 0 && stat.size === f.size && videoPattern.test(path),
 		'Media missing or still changing.'
 	);
 	return { path, stamp: stat.mtime?.getTime() };
@@ -97,16 +95,26 @@ export async function mediaPath(r: Roots, s: Settings, f: Media) {
 export async function sidecars(r: Roots, path: string) {
 	const base = basename(stem(path)),
 		found: Sidecar[] = [];
-	for await (const ent of Deno.readDir(dirname(path))) {
+	const entries = [];
+	for await (const ent of Deno.readDir(dirname(path))) entries.push(ent);
+	const videos = entries
+		.filter((e) => videoPattern.test(e.name))
+		.map((e) => stem(e.name))
+		.sort((a, b) => b.length - a.length);
+	for (const ent of entries) {
 		const name = ent.name;
 		if (!subtitlePattern.test(name)) continue;
 		const prefix = stem(name);
-		if (prefix !== base && !prefix.startsWith(base + '.')) continue;
+		const owner = videos.find(
+			(v) =>
+				prefix === v || ['.', ' ', '-', '_'].some((delimiter) => prefix.startsWith(v + delimiter))
+		);
+		if (owner !== base) continue;
 		ensure(ent.isFile && !ent.isSymlink, 'Unsafe subtitle path');
 		const full = join(dirname(path), name);
 		await safety(r.media, full);
 		found.push({
-			...identify(prefix.slice(base.length)),
+			...identify(prefix.slice(base.length).replace(/^[. _-]+/, '')),
 			path: full,
 			name,
 			ext: extname(name).toLowerCase(),

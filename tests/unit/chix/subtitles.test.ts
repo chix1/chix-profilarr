@@ -110,7 +110,7 @@ Deno.test('English embedded policy separates forced and manually corrected track
 		const v = { ...versions(1, f.identity)[0], language: 'en', flags: '' };
 		assert(!eligible(s, v, [v]));
 		assert(eligible(s, v, [{ ...v, flags: '.forced' }]));
-		assert(eligible({ ...s, english: 'manual' }, { ...v, pinned: 1 }, [v]));
+		assert(eligible({ ...s, english: 'manual' }, { ...v, pinned: 1, origin: 'manual' }, [v]));
 	})
 );
 Deno.test('Paired files restore together under new movie name', () =>
