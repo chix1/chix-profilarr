@@ -291,6 +291,8 @@ class MigrationRunner {
 }
 
 // Export singleton instance
+import { schema as chixSchema } from '../chix/schema.ts';
+
 export const migrationRunner = new MigrationRunner();
 
 /**
@@ -387,4 +389,5 @@ export function loadMigrations(): Migration[] {
 export async function runMigrations(migrations?: Migration[]): Promise<void> {
 	const migrationsToRun = migrations ?? loadMigrations();
 	await migrationRunner.up(migrationsToRun);
+	if (!migrations) db.exec(chixSchema);
 }
