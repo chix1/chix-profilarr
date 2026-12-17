@@ -158,6 +158,7 @@
 			</p>
 		</div>
 		<div slot="right" class="flex flex-wrap items-center gap-2">
+			<Button text="Storage &amp; profiles" href={`/arr/${data.instance.id}/automation`} />
 			<Button text="Info" icon={Info} href="/arr/upgrades/info" />
 			<Button
 				text={clearing ? 'Clearing...' : 'Reset Cache'}

@@ -6,6 +6,7 @@ import { NotificationTypes } from '$notifications/types.ts';
 import { logger } from '$logger/logger.ts';
 import { connect, library } from '../../chix/library.ts';
 import { automate, confirmImports } from '../../chix/replacement.ts';
+import { summarize } from '../../chix/dashboard.ts';
 import { assign } from '../../chix/profiles.ts';
 import { enrich } from '../../chix/providers.ts';
 import { scan } from '../../chix/protection.ts';
@@ -24,6 +25,7 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 			const client = connect(a);
 			try {
 				const lib = await library(a, client, s, true);
+				summarize(id, lib);
 				confirmImports(id, lib);
 				const report = s.protect ? await scan(id, s, lib, false, ctx?.progress) : null;
 				if (report?.failures) {

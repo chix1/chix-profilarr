@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Workflow from '@lucide/svelte/icons/workflow';
 	import Tabs from '$ui/navigation/tabs/Tabs.svelte';
 	import { page } from '$app/stores';
 	import Library from '@lucide/svelte/icons/library';
@@ -42,6 +43,12 @@
 
 	$: otherTabs = [
 		driftTab,
+		...(['radarr','sonarr'].includes(data.instance.type)?[{
+			label:'Automation',
+			href:`/arr/${instanceId}/automation`,
+			active:currentPath.includes('/automation'),
+			icon:Workflow
+		}]:[]),
 		{
 			label: 'Upgrades',
 			href: `/arr/${instanceId}/upgrades`,

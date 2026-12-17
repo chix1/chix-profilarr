@@ -27,6 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version-file: .tool-versions
+      - run: deno ci
       - name: Build both images from this revision
         run: |
           export CHIX_VERSION=2.3.1-chix.dev
@@ -36,9 +40,9 @@ jobs:
       - name: Verify startup, persistent config and parser
         run: |
           set -eu
-          export WEBUI_PORT=16868
+          export WEBUI_PORT=127.0.0.1:16868
           dc() { docker compose -f compose.chix.yml "$@"; }
-          trap 'dc logs --tail 60; dc down' EXIT
+          trap 'dc logs --tail 60; docker rm -f chix-fixture 2>/dev/null || true; dc down' EXIT
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
           dc exec -T chix env LD_LIBRARY_PATH= ffprobe -version
@@ -46,6 +50,10 @@ jobs:
           dc stop chix
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
+          docker run -d --name chix-fixture --network chix-profilarr_default -v "$PWD/tests/chix:/test:ro" denoland/deno:alpine-2.9.8 run --allow-net /test/mock.ts
+          AUTH=off dc up --no-build --wait --wait-timeout 180
+          node tests/chix/browser.mjs
+          docker exec chix-fixture deno eval "const x=await (await fetch('http://127.0.0.1:7878/counts')).json(); if(x.edits!==1||x.grabs!==0||x.current!==2) Deno.exit(1);"
       - name: Save tested release images
         if: startsWith(github.ref, 'refs/tags/chix-v')
         run: docker save chix-profilarr:local chix-profilarr-parser:local | gzip > /tmp/chix-images.tar.gz
