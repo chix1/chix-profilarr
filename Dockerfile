@@ -91,9 +91,9 @@ RUN DENO_TARGET=$(case "${TARGETARCH}" in \
 FROM denoland/deno:alpine-${DENO_VERSION}
 
 # Labels for container metadata
-LABEL org.opencontainers.image.title="Profilarr"
+LABEL org.opencontainers.image.title="Chix-Profilarr"
 LABEL org.opencontainers.image.description="Configuration management for Radarr and Sonarr"
-LABEL org.opencontainers.image.source="https://github.com/Dictionarry-Hub/profilarr"
+LABEL org.opencontainers.image.source="https://github.com/chix1/chix-profilarr"
 LABEL org.opencontainers.image.licenses="AGPL-3.0"
 
 # Install runtime dependencies
@@ -112,6 +112,7 @@ RUN apk add --no-cache \
     curl \
     su-exec \
     ca-certificates \
+    ffmpeg \
     sqlite-libs \
     bash \
     shadow \
@@ -160,7 +161,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD curl -sf http://localhost:${PORT}/api/v1/health || exit 1
 
 # Volume for persistent data
-VOLUME /config
+VOLUME /config /subtitle-backup
 
 # Tini runs as PID 1 to forward signals and reap orphaned child processes.
 # The entrypoint handles PUID/PGID/UMASK, then drops privileges and runs the app.

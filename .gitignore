@@ -18,6 +18,9 @@ AGENTS.md
 # Application
 /temp
 /config
+/subtitle-backup
+/media
+/secrets
 
 # Editor — track shared settings, ignore personal files
 .vscode/

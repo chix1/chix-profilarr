@@ -1,0 +1,37 @@
+services:
+  chix:
+    image: ${CHIX_IMAGE:-chix-profilarr:local}
+    build:
+      context: .
+      args:
+        PROFILARR_COMMIT: ${CHIX_COMMIT:-unknown}
+        PROFILARR_VERSION: ${CHIX_VERSION:-2.3.1-chix.dev}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "${WEBUI_PORT:-6868}:6868"
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      UMASK: "${UMASK:-002}"
+      TZ: ${TZ:-Europe/Stockholm}
+      AUTH: ${AUTH:-on}
+      PARSER_HOST: parser
+      PARSER_PORT: "5000"
+      CHIX_MEDIA_ROOT: /data/media
+      CHIX_BACKUP_ROOT: /subtitle-backup
+    volumes:
+      - ${CHIX_CONFIG:-./config}:/config
+      - ${CHIX_MEDIA:-./media}:/data/media:${CHIX_ACCESS:-ro}
+      - ${CHIX_BACKUPS:-./subtitle-backup}:/subtitle-backup
+    depends_on:
+      parser:
+        condition: service_healthy
+  parser:
+    image: ${CHIX_PARSER_IMAGE:-chix-profilarr-parser:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.parser
+    restart: unless-stopped
+    expose:
+      - "5000"

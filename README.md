@@ -1,3 +1,13 @@
+# Chix-Profilarr
+
+Unofficial modified version of [Profilarr](https://github.com/Dictionarry-Hub/profilarr)
+based on v2.3.1. AGPL-3.0. Modifications by Chix-Profilarr contributors, 2026-12-18.
+[Source and history](https://github.com/chix1/chix-profilarr) ·
+[Implementation plan](docs/chix/PLAN.md) · [License](LICENSE)
+
+Use this fork's Compose file for local builds. The upstream README follows for
+reference and its image names install upstream Profilarr.
+
 <br>
 
 <p align="center">

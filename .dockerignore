@@ -52,6 +52,12 @@ LICENSE
 # -----------------------------------------------------------------------------
 .env
 .env.*
+config/
+subtitle-backup/
+media/
+secrets/
+**/*.key
+**/*.pem
 *.log
 *.tmp
 temp/

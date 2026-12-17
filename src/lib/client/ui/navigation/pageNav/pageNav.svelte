@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { build } from '$shared/build';
 	import Group from './group.svelte';
 	import GroupItem from './groupItem.svelte';
 	import Version from './version.svelte';
@@ -228,6 +229,8 @@
 				/>
 			{/if}
 		</Group>
+
+		<a class="block px-4 py-2 text-xs underline opacity-80 hover:opacity-100" href={'https://github.com/chix1/chix-profilarr/tree/' + (build.commit && build.commit !== 'unknown' ? build.commit : 'main')} target="_blank" rel="noreferrer">Chix-Profilarr · Unofficial · Source (AGPL-3.0)</a>
 
 		<!-- Version scrolls with content on mobile (job status shown in bottom nav) -->
 		<div class="mt-2 md:hidden">

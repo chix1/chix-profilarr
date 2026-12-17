@@ -1,0 +1,85 @@
+name: Chix validation
+on:
+  push:
+    branches: [main]
+    tags: ['chix-v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: chix-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version-file: .tool-versions
+      - run: deno ci
+      - run: deno task test unit
+      - run: deno task check
+  containers:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build both images from this revision
+        run: |
+          export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"
+          export CHIX_COMMIT="$GITHUB_SHA"
+          docker compose -f compose.chix.yml build
+      - name: Verify startup, persistent config and parser
+        run: |
+          set -eu
+          export WEBUI_PORT=16868
+          dc() { docker compose -f compose.chix.yml "$@"; }
+          trap 'dc logs --tail 60; dc down' EXIT
+          dc up --no-build --wait --wait-timeout 180
+          curl -fsS http://localhost:16868/api/v1/health
+          dc exec -T chix ffprobe -version
+          dc exec -T parser wget -qO- http://localhost:5000/health
+          dc stop chix
+          dc up --no-build --wait --wait-timeout 180
+          curl -fsS http://localhost:16868/api/v1/health
+      - name: Save tested release images
+        if: startsWith(github.ref, 'refs/tags/chix-v')
+        run: docker save chix-profilarr:local chix-profilarr-parser:local | gzip > /tmp/chix-images.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/chix-v')
+        with:
+          name: tested-images
+          path: /tmp/chix-images.tar.gz
+          retention-days: 1
+  publish:
+    needs: [tests, containers]
+    if: github.repository == 'chix1/chix-profilarr' && startsWith(github.ref, 'refs/tags/chix-v')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-images
+      - name: Publish only smoke-tested stable versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#chix-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          docker load -i chix-images.tar.gz
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in chix-profilarr chix-profilarr-parser; do
+            for tag in "$version" latest; do
+              docker tag "$image:local" "ghcr.io/chix1/$image:$tag"
+              docker push "ghcr.io/chix1/$image:$tag"
+            done
+          done
