@@ -13,6 +13,7 @@ import {
 	eligible,
 	prune
 } from '$lib/server/chix/subtitles.ts';
+import { state, put } from '$lib/server/chix/store.ts';
 import { recordEvent } from '$lib/server/chix/protection.ts';
 import { Bazarr } from '$lib/server/chix/bazarr.ts';
 const opts = { ...s, protect: true, autoRestore: true, settleSeconds: 30 };
@@ -75,6 +76,16 @@ Deno.test('Rename, restart, duplicate reconciliation, failed Bazarr sync and non
 			'fixture',
 			async (url, init) => {
 				calls.push(String(url));
+				if (init?.method === 'GET')
+					return Response.json({
+						data: [
+							{
+								radarrId: 10,
+								path: next.path,
+								subtitles: [{ path: '/data/media/New.sv.forced.hi.srt' }]
+							}
+						]
+					});
 				assertEquals(init?.method, 'PATCH');
 				return new Response(null, { status: calls.length === 1 ? 204 : 503 });
 			}
@@ -87,6 +98,7 @@ Deno.test('Rename, restart, duplicate reconciliation, failed Bazarr sync and non
 		await reconcile(1, opts, r, next, baz, async () => []);
 		assertEquals(calls, [
 			'http://bazarr.invalid/api/movies',
+			'http://bazarr.invalid/api/movies?radarrid[]=10',
 			'http://bazarr.invalid/api/subtitles'
 		]);
 		assertEquals(await Deno.readTextFile(dest), 'original');
@@ -102,6 +114,67 @@ Deno.test('Rename, restart, duplicate reconciliation, failed Bazarr sync and non
 			restore(1, opts, r, { ...next, edition: 'Extended' }, v, undefined, true, [])
 		);
 	})
+);
+Deno.test(
+	'An unassociated sidecar blocks a protected search while matching tracks can still be archived',
+	() =>
+		temp(async (dir) => {
+			const { r, f } = await setup(dir);
+			await Deno.writeTextFile(join(r.media, 'unrelated.srt'), 'other');
+			assertEquals(await backup(1, s, r, f), 1);
+			await assertRejects(
+				() => preflight(1, opts, r, { ...movie, files: [f] }),
+				Error,
+				'Unassociated subtitle'
+			);
+		})
+);
+Deno.test(
+	'Delayed Bazarr indexing survives a restart and sync runs once only for a matching file',
+	() =>
+		temp(async (dir) => {
+			const { r, f, path } = await setup(dir);
+			await backup(1, s, r, f);
+			const v = versions(1, f.identity)[0];
+			await Deno.remove(path);
+			await Deno.rename(join(r.media, 'Movie.mkv'), join(r.media, 'New.mkv'));
+			const next = { ...f, path: '/data/media/New.mkv', file: 35 };
+			await backup(1, opts, r, next);
+			let indexed = false,
+				syncs = 0;
+			const baz = new Bazarr(
+				{ ...opts, bazarrUrl: 'http://bazarr.invalid' },
+				'fixture',
+				async (url, init) => {
+					if (init?.method === 'GET')
+						return Response.json({
+							data: [
+								{
+									radarrId: 10,
+									path: indexed ? next.path : f.path,
+									subtitles: [{ path: '/data/media/New.sv.forced.hi.srt' }]
+								}
+							]
+						});
+					if (String(url).endsWith('/subtitles')) syncs++;
+					return new Response(null, { status: 204 });
+				}
+			);
+			await restore(1, opts, r, next, v, baz, true, []);
+			assertEquals(syncs, 0);
+			db.close();
+			await db.initialize();
+			const key = 'sync:' + f.identity;
+			const queue = state<{ runAt: number }[]>(1, key, []);
+			assert(queue.length === 1 && queue[0].runAt > Date.now());
+			indexed = true;
+			queue[0].runAt = 0;
+			put(1, key, queue);
+			await reconcile(1, opts, r, next, baz, async () => []);
+			await reconcile(1, opts, r, next, baz, async () => []);
+			assertEquals(syncs, 1);
+			assertEquals(state(1, key, []), []);
+		})
 );
 Deno.test('English embedded policy separates forced and manually corrected tracks', () =>
 	temp(async (dir) => {

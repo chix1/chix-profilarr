@@ -79,9 +79,10 @@ next to their media file. Use names such as `Film.sv.srt`, `Film.en.forced.srt`
 or `Episode.swe.sdh.ass`. Normal, forced, hearing-impaired and combined flags
 remain distinct. Unknown-language tracks are archived for manual review.
 Single sidecars over 128 MiB, symlinks, invalid paths, empty files, partial
-IDX sets and mismatched video sizes fail verification. Files in nested
-subtitle folders or with unrelated names are outside automatic matching.
-Check these separately before using upgrades.
+IDX sets and mismatched video sizes fail verification. A supported subtitle in
+the media directory without a matching video basename blocks protected searches.
+Files in nested subtitle folders are outside automatic matching. Check these
+separately before using upgrades.
 
 An initial backup reads and verifies every matched file. Scheduled reconciliation
 checks the inventory and modification times, then rechecks content when changed
@@ -135,8 +136,15 @@ The endpoint paths below are relative to the configured URL.
 | Disk scan and missing search | PATCH [movies](https://github.com/morpheus65535/bazarr/blob/master/bazarr/api/movies/movies.py) with radarrid or [series](https://github.com/morpheus65535/bazarr/blob/master/bazarr/api/series/series.py) with seriesid. Actions are scan-disk and separately enabled search-missing. The series operation can cover the entire series.               |
 | Sync                         | [PATCH /api/subtitles](https://github.com/morpheus65535/bazarr/blob/master/bazarr/api/subtitles/subtitles.py) uses the mapped indexed path, movie or episode ID, language, forced and HI flags. Chix requests this only for restored SRT files with a single media association. The reference defaults to Bazarr's selection or the first audio track. |
 
-A disk scan can fail if Bazarr has not indexed the replacement yet. Older
-versions may lack operations or require other mappings. Check Activity and
+Before requesting sync, Chix looks up the movie or episode in Bazarr with
+[GET /api/movies](https://github.com/morpheus65535/bazarr/blob/master/bazarr/api/movies/movies.py)
+or [GET /api/episodes](https://github.com/morpheus65535/bazarr/blob/master/bazarr/api/episodes/episodes.py).
+The identifiers and mapped video and subtitle paths must agree. Scheduled
+protection retries a delayed scan or index check with increasing delays for up
+to five total attempts, including across restarts. Chix never automatically
+repeats a sync request after an uncertain response.
+
+Older versions may lack operations or require other mappings. Check Activity and
 Bazarr's library, rescan, and check timing manually. A successful response or
 a changed checksum does not certify synchronization. Never discard the original
 until reviewed. Non-SRT or multi-episode sync and forced extraction are left

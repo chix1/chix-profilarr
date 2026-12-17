@@ -2,7 +2,7 @@ import { db } from '$db/db.ts';
 import { csv } from '$shared/chix/rules.ts';
 import type { Settings } from '$shared/chix/settings.ts';
 import type { Media, Title } from './library.ts';
-import { ensure, history, message, paused, Problem, day, state, put } from './store.ts';
+import { ensure, history, finish, message, paused, Problem, day, state, put } from './store.ts';
 import {
 	type Roots,
 	type Track,
@@ -90,10 +90,17 @@ async function catalog<T>(fn: () => Promise<T>) {
 export function backup(id: number, s: Settings, r: Roots, m: Media, incremental = false) {
 	return catalog(() => snapshot(id, s, r, m, incremental));
 }
-async function snapshot(id: number, s: Settings, r: Roots, m: Media, incremental: boolean) {
+async function snapshot(
+	id: number,
+	s: Settings,
+	r: Roots,
+	m: Media,
+	incremental: boolean,
+	strict = false
+) {
 	validateMedia(m);
 	const { path, stamp } = await mediaPath(r, s, m);
-	const list = await sidecars(r, path);
+	const list = await sidecars(r, path, strict);
 	const meta = [];
 	for (const file of list) {
 		const st = await Deno.lstat(file.path);
@@ -114,7 +121,7 @@ async function snapshot(id: number, s: Settings, r: Roots, m: Media, incremental
 		const last = prior.find((v) => v.name === file.name && v.file === m.file);
 		rows.push({ file, digest, bytes: bytes.length, changed: !last || last.digest !== digest });
 	}
-	const again = await sidecars(r, path);
+	const again = await sidecars(r, path, strict);
 	ensure(
 		JSON.stringify(list) === JSON.stringify(again),
 		'Subtitle inventory changed during backup.'
@@ -188,7 +195,7 @@ export async function preflight(id: number, s: Settings, r: Roots, t: Title) {
 	);
 	ensure(t.facts.hasFile === false || t.files.length, 'Missing file details.');
 	for (const m of t.files) {
-		await backup(id, s, r, m);
+		await catalog(() => snapshot(id, s, r, m, false, true));
 		ensure(!remember(id, m)?.previous, 'Wait for subtitle reconciliation.');
 	}
 }
@@ -264,30 +271,85 @@ export async function restore(
 	}
 	history(id, item(m), 'restore', 'verified', `${v.language}${v.flags} · version ${v.id}`);
 	db.execute('UPDATE chix_versions SET pinned=1 WHERE id=?', v.id);
-	const dest = prepared[0].dest;
-	try {
-		if (!baz) throw new Problem('Restored. Configure Bazarr or check timing manually.');
-		await baz.scan(m);
-		if (!s.sync) return 'restored';
-		ensure(pair.length === 1 && v.ext === '.srt', 'Check timing manually for non-SRT tracks.');
-		ensure(
-			hash(await readStable(r.media, dest)) === v.digest,
-			'Track changed after scan. Check timing manually.'
-		);
-		await baz.sync(m, r, dest, v);
-		const after = await readStable(r.media, dest);
-		const changed = hash(after) !== v.digest;
-		const detail = changed
-			? 'File changed. Verify timing.'
-			: 'Sync requested. File unchanged. Check timing.';
-		db.execute('UPDATE chix_versions SET sync=? WHERE id=?', detail, v.id);
-		history(id, item(m), 'sync', 'review', detail);
-	} catch (e) {
-		const detail = message(e);
-		db.execute("UPDATE chix_versions SET sync='Review required' WHERE id=?", v.id);
-		history(id, item(m), 'sync', 'review', detail);
+
+	if (!baz) {
+		history(id, item(m), 'sync', 'review', 'Restored. Configure Bazarr or check timing manually.');
+		return 'restored';
 	}
+	const queue = state<SyncTask[]>(id, 'sync:' + m.identity, []);
+	queue.push({ version: v.id, file: m.file, attempt: 0, runAt: 0, sync: s.sync });
+	put(id, 'sync:' + m.identity, queue);
+	await followUp(id, s, r, m, baz);
 	return 'restored';
+}
+
+type SyncTask = { version: number; file: number; attempt: number; runAt: number; sync: boolean };
+// Persist retries only for safe scans and index checks. Never repeat an
+// ambiguous sync request that may already have modified the subtitle.
+async function followUp(id: number, s: Settings, r: Roots, m: Media, baz: Bazarr) {
+	const key = 'sync:' + m.identity;
+	const queue = state<SyncTask[]>(id, key, []);
+	for (const job of [...queue]) {
+		if (job.runAt > Date.now() || paused()) continue;
+		const remove = () => {
+			const i = queue.indexOf(job);
+			if (i >= 0) queue.splice(i, 1);
+			put(id, key, queue);
+		};
+		let log: number | undefined;
+		let retryable = true;
+		try {
+			const v = versions(id, m.identity).find((v) => v.id === job.version);
+			ensure(
+				v && job.file === m.file,
+				'Media changed before synchronization. Check timing manually.'
+			);
+			const { path, stamp } = await mediaPath(r, s, m);
+			const dest = stem(path) + '.' + v.language + v.flags + v.ext;
+			await baz.scan(m);
+			if (!job.sync || !s.sync) {
+				remove();
+				continue;
+			}
+			retryable = v.ext === '.srt' && (m.kind === 'movie' || m.episodes.length === 1);
+			ensure(retryable, 'Check timing manually for multi-episode or non-SRT tracks.');
+			await baz.indexed(m, r, path, dest);
+			retryable = false;
+			ensure(
+				hash(await readStable(r.media, dest)) === v.digest &&
+					(await mediaPath(r, s, m)).stamp === stamp,
+				'Track or video changed after scan. Check timing manually.'
+			);
+			if (paused()) return;
+			remove();
+			log = history(
+				id,
+				item(m),
+				'sync',
+				'review',
+				'Sync requested. Verify timing before making further changes.'
+			);
+			await baz.sync(m, r, dest, v);
+			const changed = hash(await readStable(r.media, dest)) !== v.digest;
+			const detail = changed
+				? 'File changed. Verify timing.'
+				: 'Sync requested. File unchanged. Check timing.';
+			db.execute('UPDATE chix_versions SET sync=? WHERE id=?', detail, v.id);
+			finish(log, 'review', detail);
+		} catch (e) {
+			const detail = message(e);
+			if (retryable && s.protect && job.file === m.file && ++job.attempt < 5) {
+				job.runAt = Date.now() + Math.min(3600, 30 * 2 ** job.attempt) * 1000;
+				put(id, key, queue);
+				history(id, item(m), 'sync', 'retry', detail);
+				continue;
+			}
+			remove();
+			db.execute("UPDATE chix_versions SET sync='Review required' WHERE id=?", job.version);
+			if (log !== undefined) finish(log, 'review', detail);
+			else history(id, item(m), 'sync', 'review', detail);
+		}
+	}
 }
 export async function reconcile(
 	id: number,
@@ -298,6 +360,7 @@ export async function reconcile(
 	probe = inspect
 ) {
 	await backup(id, s, r, m, true);
+	if (baz) await followUp(id, s, r, m, baz);
 	const record = remember(id, m)!;
 	if (!record.previous || Date.now() < Math.max(record.since + s.settleSeconds * 1000, record.due))
 		return;

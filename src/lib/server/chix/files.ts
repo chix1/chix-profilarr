@@ -92,7 +92,7 @@ export async function mediaPath(r: Roots, s: Settings, f: Media) {
 	);
 	return { path, stamp: stat.mtime?.getTime() };
 }
-export async function sidecars(r: Roots, path: string) {
+export async function sidecars(r: Roots, path: string, strict = false) {
 	const base = basename(stem(path)),
 		found: Sidecar[] = [];
 	const entries = [];
@@ -109,6 +109,11 @@ export async function sidecars(r: Roots, path: string) {
 			(v) =>
 				prefix === v || ['.', ' ', '-', '_'].some((delimiter) => prefix.startsWith(v + delimiter))
 		);
+		if (strict)
+			ensure(
+				owner,
+				'Unassociated subtitle in the media directory. Check its basename before upgrading.'
+			);
 		if (owner !== base) continue;
 		ensure(ent.isFile && !ent.isSymlink, 'Unsafe subtitle path');
 		const full = join(dirname(path), name);

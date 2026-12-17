@@ -37,6 +37,38 @@ export class Bazarr {
 		});
 		await res.body?.cancel();
 	}
+	// The subtitle tool accepts paths indexed elsewhere in the library. Verify
+	// that this particular movie/episode points to the new video and track.
+	async indexed(m: Media, r: Roots, video: string, subtitle: string) {
+		const movie = m.kind === 'movie';
+		ensure(movie || m.episodes.length === 1, 'Multi-episode sync requires review.');
+		const key = movie ? m.item : m.episodes[0].id;
+		const endpoint = movie ? 'movies?radarrid[]=' : 'episodes?episodeid[]=';
+		const target = (file: string) =>
+			this.s.bazarrRoot.replace(/\/$/, '') + '/' + relative(r.media, file).replaceAll('\\', '/');
+		const response = await this.call(endpoint + key);
+		const { data } = await response.json();
+		ensure(Array.isArray(data) && data.length === 1, 'Bazarr has not indexed this item.');
+		const row = data[0];
+		ensure(
+			movie
+				? row.radarrId === m.item && (!row.imdbId || !m.imdb || row.imdbId === m.imdb)
+				: row.sonarrSeriesId === m.item &&
+						row.sonarrEpisodeId === key &&
+						row.season === m.episodes[0].seasonNumber &&
+						row.episode === m.episodes[0].episodeNumber,
+			'Bazarr identity mismatch.'
+		);
+		ensure(
+			row.path === target(video),
+			'Bazarr still points to a different media file. Refresh it and check the mapping.'
+		);
+		ensure(
+			Array.isArray(row.subtitles) &&
+				row.subtitles.some((sub: { path?: string }) => sub.path === target(subtitle)),
+			'Restored track not indexed by Bazarr. Check the mapped path.'
+		);
+	}
 	async sync(m: Media, r: Roots, path: string, t: Track) {
 		ensure(m.kind === 'movie' || m.episodes.length === 1, 'Multi-episode sync requires review.');
 		const mapped =
