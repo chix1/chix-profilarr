@@ -60,6 +60,9 @@ limits. Use **Lock** for a permanent hold. A blank manual selection does nothing
 | Optional Tautulli | Requires a server supporting the API-key header, version 2.18.0 or later. [Library media information and activity](https://github.com/Tautulli/Tautulli/wiki/Tautulli-API-Reference) are matched by unique title and year within a designated section. Plays, last played time and playing state reflect that section. Watched means a reported play, not a completion threshold. No guessed zero for missing counts. |
 
 Provider fields may be absent. Provider results have a configurable lifetime.
+TMDB work rotates through the library in batches of up to 50 titles and
+remembers its position across restarts. Allow a cache lifetime long enough to
+cover all batches. Expired details are unknown until refreshed.
 Refreshing from Arr bypasses the Arr cache but retains unexpired provider data.
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 Streaming subscriptions, Plex favorites, Plex collections, user-specific

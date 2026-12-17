@@ -133,25 +133,57 @@ export async function enrich(id: number, items: Title[], s: Settings, keys: Secr
 	if (!s.tmdb) return;
 	const token = keys.tmdb || tmdbSettingsQueries.get()?.api_key;
 	const client = token ? new TMDBClient(token) : undefined;
-	let left = 50;
 	try {
-		for (const t of items) {
-			const k = 'tmdb:' + t.external;
-			let value = cached<Facts>(id, k, s.refresh);
-			if (!value && client && left > 0 && state(id, 'tmdbRetry', 0) < Date.now()) {
-				try {
-					left--;
-					await delay(300);
-					value = await tmdb(client, t);
-					cache(id, k, value);
-				} catch {
-					put(id, 'tmdbRetry', Date.now() + 60000);
-				}
-			}
-			if (value) merge(t, value, 'TMDB');
-			else t.warnings.push('TMDB pending or unavailable');
-		}
+		await enrichTmdb(
+			id,
+			items,
+			s.refresh,
+			client
+				? async (t) => {
+						await delay(300);
+						return await tmdb(client, t);
+					}
+				: undefined
+		);
 	} finally {
 		client?.close();
+	}
+}
+
+// Rotate the request budget even when the previous batch's cache expired
+// between jobs. Preserve the order used for profile approvals.
+export async function enrichTmdb(
+	id: number,
+	items: Title[],
+	refresh: number,
+	load?: (t: Title) => Promise<Facts>
+) {
+	let left = 50;
+	const start = state(id, 'tmdbCursor', 0);
+	let retryAt = state(id, 'tmdbRetry', 0);
+	for (let i = 0; i < items.length; i++) {
+		const index = (start + i) % items.length;
+		const t = items[index];
+		const k = 'tmdb:' + t.external;
+		let value = cached<Facts>(id, k, refresh);
+		if (
+			!value &&
+			load &&
+			left > 0 &&
+			retryAt <= Date.now() &&
+			/^(tmdb|tvdb):[1-9]\d*$/.test(t.external)
+		) {
+			left--;
+			put(id, 'tmdbCursor', index + 1);
+			try {
+				value = await load(t);
+				cache(id, k, value);
+			} catch {
+				retryAt = Date.now() + 60000;
+				put(id, 'tmdbRetry', retryAt);
+			}
+		}
+		if (value) merge(t, value, 'TMDB');
+		else t.warnings.push('TMDB pending or unavailable');
 	}
 }

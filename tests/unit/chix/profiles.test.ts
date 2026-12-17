@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { evaluate, decide, type Group } from '$shared/chix/rules.ts';
 import { validate } from '$shared/chix/settings.ts';
+import { enrichTmdb } from '$lib/server/chix/providers.ts';
 import { preview, assign } from '$lib/server/chix/profiles.ts';
 import { type Arr } from '$lib/server/chix/library.ts';
 import { temp, instance, profile, movie, s } from './fixture.ts';
@@ -97,6 +98,47 @@ Deno.test('Migrate an existing v2.3.1 config twice without changing Arr settings
 		assertEquals(settings(1).config.enabled, false);
 		assertEquals(db.queryFirst<{ name: string }>('SELECT name FROM arr_instances')?.name, 'Local');
 	}, true)
+);
+Deno.test(
+	'Provider request budget rotates after expiration and respects cache and backoff across restarts',
+	() =>
+		temp(async () => {
+			const items = () =>
+				Array.from({ length: 105 }, (_, i) => ({
+					...structuredClone(movie),
+					id: i + 1,
+					external: 'tmdb:' + (i + 1)
+				}));
+			const calls: number[] = [];
+			const load = async (t: { id: number }) => {
+				calls.push(t.id);
+				return { cast: ['Example'], title: 'Ignore' };
+			};
+			const first = items();
+			await enrichTmdb(1, first, 30, load);
+			assertEquals(calls.length, 50);
+			assertEquals(first[0].source.cast, 'TMDB');
+			assertEquals(first[0].facts.title, movie.title);
+			assertEquals(first[50].facts.cast, undefined);
+			db.execute('UPDATE chix_cache SET time=0');
+			db.close();
+			await db.initialize();
+			await enrichTmdb(1, items(), 30, load);
+			assertEquals(calls[50], 51);
+			const third = items();
+			await enrichTmdb(1, third, 30, load);
+			assertEquals(calls[100], 101);
+			assertEquals(new Set(calls).size, 105);
+			assertEquals(third[60].facts.cast, ['Example']);
+			let failures = 0;
+			const unavailable = async () => {
+				failures++;
+				throw new Error('unavailable');
+			};
+			await enrichTmdb(2, items(), 30, unavailable);
+			await enrichTmdb(2, items(), 30, unavailable);
+			assertEquals(failures, 1);
+		})
 );
 Deno.test('Large synthetic library preview stays read only', () =>
 	temp(async () => {
