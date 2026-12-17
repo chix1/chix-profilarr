@@ -21,17 +21,16 @@ jobs:
           deno-version-file: .tool-versions
       - run: deno ci
       - run: deno task test unit
+      - run: deno run -A npm:@sveltejs/kit sync
       - run: deno task check
   containers:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Build both images from this revision
         run: |
-          export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"
+          export CHIX_VERSION=2.3.1-chix.dev
+          if [[ "$GITHUB_REF" = refs/tags/chix-v* ]]; then export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"; fi
           export CHIX_COMMIT="$GITHUB_SHA"
           docker compose -f compose.chix.yml build
       - name: Verify startup, persistent config and parser
@@ -42,7 +41,7 @@ jobs:
           trap 'dc logs --tail 60; dc down' EXIT
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
-          dc exec -T chix ffprobe -version
+          dc exec -T chix env LD_LIBRARY_PATH= ffprobe -version
           dc exec -T parser wget -qO- http://localhost:5000/health
           dc stop chix
           dc up --no-build --wait --wait-timeout 180
