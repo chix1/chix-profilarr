@@ -20,6 +20,7 @@ function matchesPayloadId(
 
 export function cleanupJobsForArrInstance(instanceId: number): number {
 	const jobTypes: JobType[] = [
+		'arr.chix',
 		'arr.upgrade',
 		'arr.rename',
 		'arr.sync',

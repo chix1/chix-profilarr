@@ -3,6 +3,7 @@
  * Coordinates fetching, filtering, selection, and searching
  */
 
+import {protectedSearch} from '$lib/server/chix/protection.ts';
 import { RadarrClient } from '$lib/server/utils/arr/clients/radarr.ts';
 import { SonarrClient } from '$lib/server/utils/arr/clients/sonarr.ts';
 import { arrClientOptionsFromInstance } from '$lib/server/utils/arr/factory.ts';
@@ -599,7 +600,7 @@ export async function processUpgradeConfig(
 					if (isRadarr) {
 						// Radarr: batch search
 						const radarr = client as RadarrClient;
-						const searchCommand = await radarr.searchMovies(itemIds);
+						const searchCommand = await protectedSearch(instance, radarr, itemIds, () => radarr.searchMovies(itemIds));
 						searchesTriggered = itemIds.length;
 
 						const queueMap = new Map<number, RadarrQueueItem>();
@@ -692,7 +693,7 @@ export async function processUpgradeConfig(
 						const queueMap = new Map<number, SonarrQueueItem[]>();
 
 						for (const item of selectedItems) {
-							const cmd = await sonarr.searchSeries(item.id);
+							const cmd = await protectedSearch(instance, sonarr, [item.id], () => sonarr.searchSeries(item.id));
 							await monitorQueueDuringCommand({
 								commandId: cmd.id,
 								getCommand: (commandId) => sonarr.getCommand(commandId),

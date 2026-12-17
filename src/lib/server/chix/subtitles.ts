@@ -1,0 +1,352 @@
+import { db } from '$db/db.ts';
+import { csv } from '$shared/chix/rules.ts';
+import type { Settings } from '$shared/chix/settings.ts';
+import type { Media, Title } from './library.ts';
+import { ensure, history, message, paused, Problem } from './store.ts';
+import {
+	type Roots,
+	type Track,
+	mediaPath,
+	sidecars,
+	same,
+	readStable,
+	verify,
+	storeObject,
+	hash,
+	inspect,
+	stem,
+	publish,
+	objectPath
+} from './files.ts';
+import { Bazarr } from './bazarr.ts';
+
+export interface Version extends Track {
+	id: number;
+	identity: string;
+	file: number;
+	media: string;
+	name: string;
+	digest: string;
+	time: number;
+	ext: string;
+	bytes: number;
+	origin: string;
+	sync: string;
+	pinned: number;
+}
+type Remembered = {
+	current: string;
+	previous: string | null;
+	since: number;
+	status: string;
+	attempts: number;
+	due: number;
+};
+type Snapshot = Media & { stamp?: number };
+export function versions(id: number, identity: string) {
+	return db.query<Version>(
+		'SELECT * FROM chix_versions WHERE instance=? AND identity=? ORDER BY id DESC',
+		id,
+		identity
+	);
+}
+function remember(id: number, f: Media) {
+	return db.queryFirst<Remembered>(
+		'SELECT * FROM chix_media WHERE instance=? AND identity=?',
+		id,
+		f.identity
+	);
+}
+function item(m: Media) {
+	return { id: m.item, title: m.title };
+}
+function status(id: number, m: Media, next: string, previous: string | null = null, attempts = 0) {
+	db.execute(
+		'UPDATE chix_media SET status=?,previous=?,attempts=?,due=? WHERE instance=? AND identity=?',
+		next,
+		previous,
+		attempts,
+		attempts ? Date.now() + Math.min(3600, 30 * 2 ** attempts) * 1000 : 0,
+		id,
+		m.identity
+	);
+}
+function validateMedia(m: Media) {
+	ensure(
+		m.external && m.file && (m.kind === 'movie' || m.episodes.length > 0),
+		'Missing stable movie or episode identity.'
+	);
+}
+export async function backup(id: number, s: Settings, r: Roots, m: Media) {
+	validateMedia(m);
+	const { path, stamp } = await mediaPath(r, s, m);
+	const list = await sidecars(r, path);
+	const prior = versions(id, m.identity);
+	const rows = [];
+	for (const file of list) {
+		const bytes = await readStable(r.media, file.path);
+		const digest = await storeObject(r, bytes);
+		const last = prior.find((v) => v.name === file.name && v.file === m.file);
+		rows.push({ file, digest, bytes: bytes.length, changed: !last || last.digest !== digest });
+	}
+	const again = await sidecars(r, path);
+	ensure(
+		JSON.stringify(list) === JSON.stringify(again),
+		'Subtitle inventory changed during backup.'
+	);
+	for (const row of rows) {
+		ensure(
+			hash(await readStable(r.media, row.file.path)) === row.digest,
+			'Subtitle changed during backup.'
+		);
+	}
+	ensure((await mediaPath(r, s, m)).stamp === stamp, 'Video changed during backup.');
+	const now = Date.now();
+	for (const row of rows) {
+		const f = row.file;
+		if (
+			!row.changed &&
+			!(['.sub', '.idx'].includes(f.ext) && rows.some((x) => x.changed && x.file.stem === f.stem))
+		)
+			continue;
+		db.execute(
+			`INSERT INTO chix_versions(instance,identity,media,file,name,language,flags,ext,digest,bytes,time)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			id,
+			m.identity,
+			JSON.stringify(m),
+			m.file,
+			f.name,
+			f.language,
+			f.flags,
+			f.ext,
+			row.digest,
+			row.bytes,
+			now
+		);
+	}
+	if (rows.some((x) => x.changed))
+		history(id, item(m), 'backup', 'verified', `${rows.length} subtitle files checked`);
+	const old = remember(id, m),
+		before: Snapshot | undefined = old && JSON.parse(old.current);
+	if (
+		!before ||
+		before.file !== m.file ||
+		before.path !== m.path ||
+		before.size !== m.size ||
+		before.stamp !== stamp
+	) {
+		db.execute(
+			'INSERT OR REPLACE INTO chix_media(instance,identity,current,previous,since,status) VALUES(?,?,?,?,?,?)',
+			id,
+			m.identity,
+			JSON.stringify({ ...m, stamp }),
+			old?.previous ?? old?.current ?? null,
+			now,
+			old ? 'settling' : list.length ? 'verified' : 'no external subtitles'
+		);
+	} else if (!old?.previous && old?.status !== 'review')
+		status(id, m, list.length ? 'verified' : 'no external subtitles');
+	ensure(
+		!list.some((f) => f.ext === '.idx' && !list.some((p) => p.stem === f.stem && p.ext === '.sub')),
+		'Incomplete IDX/SUB pair'
+	);
+	return list.length;
+}
+export async function preflight(id: number, s: Settings, r: Roots, t: Title) {
+	ensure(!paused(), 'Automation paused.');
+	ensure(
+		!t.warnings.includes('Incomplete file inventory') &&
+			!t.warnings.includes('Incomplete media identity'),
+		'Cannot verify the full media inventory.'
+	);
+	ensure(t.facts.hasFile === false || t.files.length, 'Missing file details.');
+	for (const m of t.files) {
+		await backup(id, s, r, m);
+		ensure(!remember(id, m)?.previous, 'Wait for subtitle reconciliation.');
+	}
+}
+export function eligible(s: Settings, v: Version, embedded: Track[], manual = false) {
+	if (manual) return true;
+	if (v.language === 'und' || (v.language !== 'sv' && !csv(s.languages).includes(v.language)))
+		return false;
+	if (v.language === 'en') {
+		if (s.english === 'bazarr') return false;
+		if (s.english === 'external' || (s.english === 'manual' && v.pinned)) return true;
+	}
+	return !embedded.some((e) => same(v, e));
+}
+function matchedPair(v: Version, all: Version[]) {
+	const pair = all.find(
+		(p) =>
+			p.file === v.file &&
+			stem(p.name) === stem(v.name) &&
+			p.time === v.time &&
+			p.ext === (v.ext === '.idx' ? '.sub' : '.idx')
+	);
+	if (v.ext === '.idx') ensure(pair, 'Missing matching SUB version.');
+	return ['.idx', '.sub'].includes(v.ext) && pair ? [v, pair] : [v];
+}
+export async function restore(
+	id: number,
+	s: Settings,
+	r: Roots,
+	m: Media,
+	v: Version,
+	baz?: Bazarr,
+	manual = false,
+	tracks?: Track[]
+) {
+	validateMedia(m);
+	const old: Media = JSON.parse(v.media);
+	ensure(
+		old.identity === m.identity && v.identity === m.identity,
+		'Different movie or episode set.'
+	);
+	ensure(
+		old.edition.toLowerCase() === m.edition.toLowerCase(),
+		'Edition changed. Review timing before manually importing the backup.'
+	);
+	const { path, stamp } = await mediaPath(r, s, m);
+	const embedded = tracks ?? (await inspect(path));
+	if (!eligible(s, v, embedded, manual)) return 'skipped';
+	const existing = await sidecars(r, path);
+	if (existing.some((e) => same(v, e))) {
+		if (s.conflict === 'review' || manual)
+			throw new Problem('External track already present. Both copies preserved.');
+		return 'conflict';
+	}
+	const pair = matchedPair(v, versions(id, m.identity));
+	const prepared = [];
+	for (const row of pair) {
+		ensure(
+			/^[a-z]{2,3}$/.test(row.language) &&
+				/^(\.forced)?(\.hi)?$/.test(row.flags) &&
+				/^\.(srt|vtt|ssa|ass|idx|sub|sup|smi|sbv)$/.test(row.ext),
+			'Invalid subtitle suffix'
+		);
+		const dest = `${stem(path)}.${row.language}${row.flags}${row.ext}`;
+		prepared.push({ dest, bytes: await verify(r, row.digest), row });
+	}
+	ensure(!paused() && (await mediaPath(r, s, m)).stamp === stamp, 'Paused or media changed.');
+	for (const x of prepared) {
+		await publish(r.media, x.dest, x.bytes);
+		ensure(
+			hash(await readStable(r.media, x.dest)) === x.row.digest,
+			'Restore verification failed.'
+		);
+	}
+	history(id, item(m), 'restore', 'verified', `${v.language}${v.flags} · version ${v.id}`);
+	db.execute('UPDATE chix_versions SET pinned=1 WHERE id=?', v.id);
+	const dest = prepared[0].dest;
+	try {
+		if (!baz) throw new Problem('Restored. Configure Bazarr or check timing manually.');
+		await baz.scan(m);
+		if (!s.sync) return 'restored';
+		ensure(pair.length === 1 && v.ext === '.srt', 'Check timing manually for non-SRT tracks.');
+		ensure(
+			hash(await readStable(r.media, dest)) === v.digest,
+			'Track changed after scan. Check timing manually.'
+		);
+		await baz.sync(m, r, dest, v);
+		const after = await readStable(r.media, dest);
+		const changed = hash(after) !== v.digest;
+		const detail = changed
+			? 'File changed. Verify timing.'
+			: 'Sync requested. File unchanged. Check timing.';
+		db.execute('UPDATE chix_versions SET sync=? WHERE id=?', detail, v.id);
+		history(id, item(m), 'sync', 'review', detail);
+	} catch (e) {
+		const detail = message(e);
+		db.execute("UPDATE chix_versions SET sync='Review required' WHERE id=?", v.id);
+		history(id, item(m), 'sync', 'review', detail);
+	}
+	return 'restored';
+}
+export async function reconcile(
+	id: number,
+	s: Settings,
+	r: Roots,
+	m: Media,
+	baz?: Bazarr,
+	probe = inspect
+) {
+	await backup(id, s, r, m);
+	const record = remember(id, m)!;
+	if (!record.previous || Date.now() < Math.max(record.since + s.settleSeconds * 1000, record.due))
+		return;
+	const prev: Media = JSON.parse(record.previous);
+	try {
+		const { path } = await mediaPath(r, s, m);
+		const embedded = await probe(path);
+		const all = versions(id, m.identity).filter((v) => v.file === prev.file);
+		if (!s.autoRestore) {
+			status(id, m, 'review');
+			history(id, item(m), 'import', 'review', 'New file detected. Manual restoration only.');
+			return;
+		}
+		const seen = new Set<string>();
+		const candidates = all.filter((v) => eligible(s, v, embedded));
+		for (const v of candidates) {
+			const key = v.language + v.flags;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			const preferred = candidates.find((p) => same(v, p) && p.origin === 'manual') ?? v;
+			await restore(id, s, r, m, preferred, baz, false, embedded);
+		}
+		const ext = await sidecars(r, path);
+		if (
+			baz &&
+			s.searchMissing &&
+			!ext.some((x) => x.language === 'sv' && !x.flags) &&
+			!embedded.some((x) => x.language === 'sv' && !x.flags)
+		) {
+			await baz.scan(m, true);
+			history(id, item(m), 'bazarr', 'requested', 'Requested missing subtitles');
+		}
+		status(id, m, 'checked');
+		history(
+			id,
+			item(m),
+			'import',
+			'checked',
+			`Checked ${seen.size} subtitle categories after import`
+		);
+	} catch (e) {
+		const attempt = record.attempts + 1;
+		status(
+			id,
+			m,
+			attempt >= 5 ? 'review' : 'retry',
+			attempt >= 5 ? null : record.previous,
+			attempt
+		);
+		history(id, item(m), 'import', attempt >= 5 ? 'review' : 'retry', message(e));
+	}
+}
+// Retention is an explicit action. Never remove the latest version of any file,
+// a pinned version, or anything associated with an unsettled import.
+export async function prune(id: number, s: Settings, r: Roots) {
+	ensure(s.keep > 0, 'Unlimited retention is enabled.');
+	const stale = db.query<Version>(
+		`SELECT * FROM (
+ SELECT v.*, ROW_NUMBER() OVER (PARTITION BY v.identity,v.file,v.name ORDER BY v.id DESC) n
+ FROM chix_versions v JOIN chix_media m ON m.instance=v.instance AND m.identity=v.identity
+ WHERE v.instance=? AND m.previous IS NULL AND m.status IN ('verified','checked'))
+ WHERE n>? AND pinned=0 AND sync='unknown' AND ext NOT IN ('.idx','.sub')`,
+		id,
+		s.keep
+	);
+	for (const v of stale) {
+		const latest = versions(id, v.identity).find((x) => x.file === v.file && x.name === v.name)!;
+		await verify(r, latest.digest);
+		db.execute('DELETE FROM chix_versions WHERE id=? AND pinned=0', v.id);
+		if (!db.queryFirst('SELECT 1 FROM chix_versions WHERE digest=?', v.digest)) {
+			const path = await objectPath(r, v.digest);
+			await verify(r, v.digest);
+			if (!db.queryFirst('SELECT 1 FROM chix_versions WHERE digest=?', v.digest))
+				await Deno.remove(path);
+		}
+	}
+	return stale.length;
+}

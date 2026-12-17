@@ -19,6 +19,8 @@ export function formatJobTypeLabel(jobType: JobType): string {
 			return 'Arr Sync (Media Management)';
 		case 'arr.rename':
 			return 'Arr Rename';
+		case 'arr.chix':
+			return 'Chix automation';
 		case 'arr.upgrade':
 			return 'Arr Upgrade';
 		case 'arr.cleanup':
@@ -83,6 +85,7 @@ export function buildJobDisplayName(
 	if (
 		(isArrSync ||
 			jobType === 'arr.rename' ||
+			jobType === 'arr.chix' ||
 			jobType === 'arr.upgrade' ||
 			jobType === 'arr.cleanup' ||
 			jobType === 'arr.drift' ||

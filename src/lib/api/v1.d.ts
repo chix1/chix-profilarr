@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+	'/arr/{id}/import': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Schedule protected library reconciliation */
+		post: operations['notifyChixImport'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/arr': {
 		parameters: {
 			query?: never;
@@ -847,6 +864,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	notifyChixImport: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': {
+					eventType: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Test or ignored event */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Queued or duplicate event */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Arr write permission required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+		};
+	};
 	listArrInstances: {
 		parameters: {
 			query?: never;

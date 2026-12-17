@@ -35,6 +35,37 @@ security:
   - session: []
 
 paths:
+  /arr/{id}/import:
+    post:
+      tags: [Arr]
+      x-permission: write
+      operationId: notifyChixImport
+      summary: Schedule protected library reconciliation
+      security:
+        - apiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventType]
+              properties:
+                eventType:
+                  type: string
+      responses:
+        '202':
+          description: Queued or duplicate event
+        '200':
+          description: Test or ignored event
+        '403':
+          description: Arr write permission required
   /arr:
     $ref: './paths/arr.yaml#/instances'
   /databases:

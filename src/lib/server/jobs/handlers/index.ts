@@ -1,3 +1,4 @@
+import './chix.ts';
 import './arrUpgrade.ts';
 import './arrRename.ts';
 import './arrCleanup.ts';

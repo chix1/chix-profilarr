@@ -1,4 +1,5 @@
 export type JobType =
+	| 'arr.chix'
 	| 'arr.upgrade'
 	| 'arr.rename'
 	| 'arr.sync'

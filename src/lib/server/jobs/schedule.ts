@@ -1,3 +1,4 @@
+import { scheduleChix } from './chixSchedule.ts';
 import { jobQueueQueries } from '$db/queries/jobQueue.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { arrSyncQueries } from '$db/queries/arrSync.ts';
@@ -327,6 +328,7 @@ export function scheduleAllJobs(): void {
 		scheduleDriftForInstance(instance.id);
 		scheduleLibraryRefreshForInstance(instance.id);
 		scheduleVersionCheckForInstance(instance.id);
+		scheduleChix(instance.id);
 	}
 
 	const databases = databaseInstancesQueries.getAll();
