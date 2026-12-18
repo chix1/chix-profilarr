@@ -22,7 +22,7 @@
     "npm:@tailwindcss/vite@^4.3.3": "4.3.3_vite@8.3.4__@types+node@22.20.5__esbuild@0.28.2_@types+node@22.20.5_esbuild@0.28.2",
     "npm:@types/deno@^2.7.0": "2.7.0",
     "npm:@types/node@^22.20.5": "22.20.5",
-    "npm:croner@^10.0.1": "10.0.1",
+    "npm:croner@^11.0.1": "11.1.0",
     "npm:esbuild@~0.28.2": "0.28.2",
     "npm:jose@^6.2.12": "6.2.12",
     "npm:kysely@0.27.6": "0.27.6",
@@ -692,8 +692,8 @@
     "cookie@0.6.0": {
       "integrity": "sha512-U71cyTamuh1CRNCfpGY6to28lxvNwPG4Guz/EVjgf3Jmzv0vlDp1atT9eS5dDjMYHucpHbWns6Lwf3BKz6svdw=="
     },
-    "croner@10.0.1": {
-      "integrity": "sha512-ixNtAJndqh173VQ4KodSdJEI6nuioBWI0V1ITNKhZZsO0pEMoDxz539T4FTTbSZ/xIOSuDnzxLVRqBVSvPNE2g=="
+    "croner@11.1.0": {
+      "integrity": "sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw=="
     },
     "debug@4.4.3": {
       "integrity": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==",
@@ -1260,7 +1260,7 @@
       "npm:@tailwindcss/vite@^4.3.3",
       "npm:@types/deno@^2.7.0",
       "npm:@types/node@^22.20.5",
-      "npm:croner@^10.0.1",
+      "npm:croner@^11.0.1",
       "npm:esbuild@~0.28.2",
       "npm:jose@^6.2.12",
       "npm:kysely@0.27.6",
