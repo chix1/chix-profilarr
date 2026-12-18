@@ -16,6 +16,8 @@ PCDs, sync and login stay in Profilarr. Arr handles media downloads and imports.
 **Development build.** All new automation starts off. Test on disposable data
 and verify the backup catalog before enabling replacements. The source-build
 [Compose project](compose.chix.yml) mounts media read-only by default.
+See [Unraid dev images](docs/chix/UNRAID.md#test-the-dev-images) to pull the
+app and parser as a pair. To build both from source, run the following.
 
 ```sh
 export CHIX_COMMIT="$(git rev-parse HEAD)"

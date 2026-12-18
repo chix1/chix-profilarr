@@ -74,7 +74,16 @@ Do not force-push shared history or push upstream tags.
 
 ## Distribution
 
-The app and parser are built together. Main and PR runs test without publishing.
+The app and parser are built together. Branch pushes and pull requests test
+without publishing. A manual Chix validation run on `main` with `publish_dev`
+enabled runs the unit suite, browser checks and a disposable library against
+real Radarr, Sonarr and Bazarr containers. Only after success does the separate
+publish job load the tested images, push both `:dev` tags and compare the pulled
+image IDs to the originals. Find the digests in the run summary. The live test
+uses synthetic files, public metadata, disabled searches and no download client.
+It exercises profile changes and reversal, Swedish sidecar recovery and Bazarr
+indexing. Subtitle timing and real downloads require separate verification.
+
 The separate `chix-vMAJOR.MINOR.PATCH` release path in
 [Chix validation](../../.github/workflows/chix.yml) requires both tests and container
 smoke checks. Configure reviewers for the GitHub `release` environment before

@@ -11,7 +11,8 @@
 - Added candidate-specific storage checks, per-instance budgets and measured
   savings reporting. Integrated the backup gate with existing live Upgrades.
 - Added opt-in Compose deployment, independent CI and versioned release gates.
-  No production image is included in this development milestone.
+  Manual development builds require a live Radarr, Sonarr and Bazarr test
+  before publishing the two `:dev` packages. Stable tags are independent.
 
 See [operator notes](docs/chix/OPERATIONS.md) for limitations and
 [upstream releases](https://github.com/Dictionarry-Hub/profilarr/releases)

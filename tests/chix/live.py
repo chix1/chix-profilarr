@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from urllib import request, parse, error
@@ -157,15 +158,12 @@ def seed(name):
     assert added['path'].rstrip('/') == path, 'Unexpected library path'
     if not movie:
         wait('Sonarr episodes', lambda: api(name, '/episode?seriesId='+str(item)), 75)
-    command = api(name, '/command', {'name': 'RescanMovie' if movie else 'RescanSeries',
-                                     kind+'Id': item})
-    def scanned():
-        state = api(name, '/command/'+str(command['id']))
-        if state['status'] in ['failed', 'aborted']:
-            raise AssertionError(name+' rescan failed')
-        return state['status'] == 'completed' and api(name, files+str(item))
-    data = wait(name+' disk scan', scanned, 55)
-    assert len(data) == 1 and data[0]['size'] == (directory/(filename+'.avi')).stat().st_size
+    # New additions already start their own scan. A parallel RescanMovie
+    # can insert two file records for the same path on Radarr 7.
+    data = wait(name+' disk scan', lambda: api(name, files+str(item)), 75)
+    expected = (directory/(filename+'.avi')).stat().st_size
+    sizes = [f.get('size') for f in data]
+    assert sizes == [expected], f'{name} expected one file of {expected} bytes, got {sizes}'
     print(name, 'scanned synthetic media')
     return kind, item, profiles[0]['id'], profiles[1]['id'], sidecar
 
@@ -186,6 +184,7 @@ def exercise(name, fixture):
     revision = control('save', config=config, keys={'bazarr': keys['bazarr']})['panel']['revision']
     control('bazarr')
     row, = control('preview', fresh=True)['rows']
+    print(name, 'preview', row['current'], row['target'], row['blocked'])
     assert row['current'] == current and row['target'] == target and not row['blocked']
     live = lambda: api(name, f'/{kind}/{item}')['qualityProfileId']
     assert live() == current
@@ -196,12 +195,14 @@ def exercise(name, fixture):
     assert live() == current
     print(name, 'preview, profile update and rollback verified')
     panel = control('backup')['panel']
+    print(name, 'backup', panel['scan'])
     assert panel['scan']['failures'] == 0 and panel['scan']['files'] == 1
     version, = panel['catalog']
     assert version['language'] == 'sv'
     original = sidecar.read_bytes()
     sidecar.rename(base / (name+'.original.srt'))
     panel = control('restore', version=version['id'])['panel']
+    print(name, 'restore activity', [(e['kind'], e['status']) for e in panel['events'][:4]])
     assert sidecar.read_bytes() == original
     assert not any(e['kind'] == 'sync' and e['status'] in ['retry','review'] for e in panel['events'])
     assert api(name, '/queue')['totalRecords'] == 0
@@ -223,15 +224,16 @@ try:
         api('bazarr', endpoint, {field: item, 'action': 'sync'}, 'PATCH', form=True)
         listing = '/movies?radarrid[]=' if movie else '/episodes?seriesid[]='
         wait(name+' Bazarr import', lambda: api('bazarr', listing+str(item))['data'])
+        print(name, 'imported by Bazarr')
         exercise(name, fixture)
         expected = '/data/media/'+fixture[-1].relative_to(media).as_posix()
         wait(name+' Bazarr index', lambda: any(
             sub.get('path') == expected for row in api('bazarr', listing+str(item))['data']
-            for sub in row.get('subtitles') or []))
+            for sub in row.get('subtitles') or []), 60)
     print('PASS: Chix with live Radarr, Sonarr and Bazarr containers')
 finally:
     # Report only selected scan messages from this disposable library.
-    if __import__('sys').exc_info()[0]:
+    if sys.exc_info()[0]:
         for name in ('radarr','sonarr'):
             for path in (base/name/'logs').glob('*.debug.txt'):
                 lines = []

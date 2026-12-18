@@ -24,7 +24,51 @@ directory. A failed link operation is reported and never falls back to overwriti
 Avoid symlinks, overlapping mounts and mounts writable by untrusted users.
 Identify Arr and Bazarr by their reachable LAN URLs or Docker DNS names.
 
-## 2. Build from the repository
+## 2. Choose a deployment
+
+### Test the dev images
+
+Use a fresh directory on an amd64 Unraid host with Docker Compose v2.
+Download [compose.chix.yml](../../compose.chix.yml) there. The dev channel
+uses the two images built by the same successful manual validation run.
+Keep the dev configuration and backup catalog separate from production.
+Create the media and backup directories first and adjust the example
+`.env` file to your test shares.
+
+```dotenv
+CHIX_IMAGE=ghcr.io/chix1/chix-profilarr:dev
+CHIX_PARSER_IMAGE=ghcr.io/chix1/chix-profilarr-parser:dev
+CHIX_CONFIG=/mnt/user/appdata/chix-profilarr-dev
+CHIX_MEDIA=/mnt/user/data/chix-test/media
+CHIX_BACKUPS=/mnt/user/data/chix-test/subtitle-backup
+CHIX_ACCESS=ro
+WEBUI_PORT=6868
+PUID=99
+PGID=100
+UMASK=002
+TZ=Europe/Stockholm
+AUTH=on
+```
+
+If GHCR requires authentication, use `docker login ghcr.io -u YOUR_GITHUB_NAME`
+and enter a [classic token with read:packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+at the password prompt. Keep tokens out of the Compose and environment files.
+
+```sh
+docker compose -p chix-dev -f compose.chix.yml config --images
+docker compose -p chix-dev -f compose.chix.yml pull
+docker compose -p chix-dev -f compose.chix.yml up -d --no-build --wait
+docker compose -p chix-dev -f compose.chix.yml ps
+```
+
+Confirm both image names end in `:dev` before starting. Use the same
+`-p chix-dev` option for later commands. Open `http://UNRAID-IP:6868`,
+complete account setup, then continue with section 3. A read-only filesystem
+does not prevent API requests to Arr. Use disposable Arr instances for write
+tests. Pull both images together when updating. For a reproducible installation,
+replace the two tags with the matching image digests from the Actions summary.
+
+### Build from the repository
 
 On an amd64 Docker host with Compose v2 and Git, use the Unraid terminal or
 an equivalent Compose project directory.
