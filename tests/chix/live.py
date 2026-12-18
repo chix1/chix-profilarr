@@ -139,7 +139,21 @@ def seed(name):
     status = wait(name, lambda: api(name, '/system/status'))
     print(name, status['version'])
     assert not api(name, '/downloadclient') and not api(name, '/indexer')
+    # Give the same file two distinct non-zero scores in the disposable Arr
+    # profiles. A missing parser or a hard-coded zero must not mask a mismatch.
+    custom = api(name, '/customformat', {
+        'name': 'CI fixture below 1 GB', 'includeCustomFormatWhenRenaming': False,
+        'specifications': [{
+            'name': 'Size', 'implementation': 'SizeSpecification',
+            'negate': False, 'required': False,
+            'fields': [{'name': 'min', 'value': 0}, {'name': 'max', 'value': 1}]
+        }]
+    })
     profiles = api(name, '/qualityprofile')
+    for profile, points in zip(profiles[:2], (125, 375), strict=True):
+        entry = next(f for f in profile['formatItems'] if f['format'] == custom['id'])
+        entry['score'] = points
+        api(name, '/qualityprofile/'+str(profile['id']), profile, 'PUT')
     rootpath = '/data/media/'+root
     api(name, '/rootfolder', {'path': rootpath})
     path = rootpath+'/'+title
@@ -187,20 +201,24 @@ def exercise(name, fixture):
     print(name, 'preview', row['current'], row['target'], row['blocked'])
     assert row['current'] == current and row['target'] == target and not row['blocked']
     files = '/moviefile?movieId=' if name == 'radarr' else '/episodefile?seriesId='
-    source, = api(name, files+str(item))
-    assert row['facts']['sizeGB'] == source['size']/1e9
-    score = row['facts']['score']
-    assert isinstance(score, (int, float))
-    if source.get('customFormatScore') is not None:
-        assert score == source['customFormatScore']
-    print(name, 'standalone preview size and CF score verified', score)
+    def verify_score(preview, expected):
+        source, = api(name, files+str(item))
+        assert preview['facts']['sizeGB'] == source['size']/1e9
+        actual = (source.get('customFormatScore'), preview['facts'].get('score'))
+        assert actual == (expected, expected), f'{name} Arr and Chix scores {actual}, expected {expected}'
+        print(name, 'standalone Arr and Chix CF score verified', expected)
+
+    verify_score(row, 125)
     live = lambda: api(name, f'/{kind}/{item}')['qualityProfileId']
     assert live() == current
     control('apply', choices=[row])
     assert live() == target
     row, = control('preview', fresh=True)['rows']
+    verify_score(row, 375)
     control('override', choices=[dict(row, target=current)])
     assert live() == current
+    restored, = control('preview', fresh=True)['rows']
+    verify_score(restored, 125)
     print(name, 'preview, profile update and rollback verified')
     panel = control('backup')['panel']
     print(name, 'backup', panel['scan'])
