@@ -42,6 +42,10 @@ jobs:
           if [[ "$GITHUB_REF" = refs/tags/chix-v* ]]; then export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"; fi
           export CHIX_COMMIT="$GITHUB_SHA"
           docker compose -f compose.chix.yml build
+      - name: Real Radarr, Sonarr and Bazarr disposable library
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/chix-v')
+        timeout-minutes: 18
+        run: python3 -u tests/chix/live.py
       - name: Verify startup, persistent config and parser
         run: |
           set -eu
@@ -65,10 +69,6 @@ jobs:
           AUTH=off dc up --no-build --wait --wait-timeout 180
           node tests/chix/browser.mjs
           docker exec chix-fixture deno eval "const x=await (await fetch('http://127.0.0.1:7878/counts')).json(); if(x.edits!==1||x.grabs!==0||x.current!==2) Deno.exit(1);"
-      - name: Real Radarr, Sonarr and Bazarr disposable library
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/chix-v')
-        timeout-minutes: 18
-        run: python3 -u tests/chix/live.py
       - name: Save tested release images
         if: startsWith(github.ref, 'refs/tags/chix-v') || (github.ref == 'refs/heads/main' && inputs.publish_dev)
         run: docker save chix-profilarr:local chix-profilarr-parser:local | gzip > /tmp/chix-images.tar.gz

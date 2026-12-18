@@ -2,6 +2,7 @@
 import concurrent.futures
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import struct
@@ -15,6 +16,11 @@ if os.getenv('GITHUB_ACTIONS') != 'true' or not __debug__:
 base = Path(tempfile.mkdtemp(prefix='chix-live-', dir=os.environ['RUNNER_TEMP']))
 media = base / 'media'
 ports = {'radarr': 7878, 'sonarr': 8989, 'bazarr': 6767}
+digests = {
+    'radarr': '07d984c203ea7f124d7382cf8155b3a84737f2d7877447259c9d20b69702d994',
+    'bazarr': 'eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb',
+    'sonarr': 'b1741c12b620ed9345bafd5b0266c28ac8c44b46a3ee8548ab0f15c501d54156',
+}
 keys = {name: secrets.token_hex(16) for name in ports}
 origin = 'http://127.0.0.1:16869'
 project = 'live' + secrets.token_hex(5)
@@ -47,9 +53,9 @@ def start(name):
     else:
         (cfg/'config.xml').write_text(
             f'<Config><ApiKey>{keys[name]}</ApiKey><Port>{port}</Port>'
-            '<BindAddress>*</BindAddress><AuthenticationMethod>Forms</AuthenticationMethod>'
+            '<LogLevel>Debug</LogLevel><BindAddress>*</BindAddress><AuthenticationMethod>Forms</AuthenticationMethod>'
             '<AnalyticsEnabled>False</AnalyticsEnabled></Config>')
-    image = 'lscr.io/linuxserver/'+name+':latest'
+    image = 'lscr.io/linuxserver/'+name+'@sha256:'+digests[name]
     run('docker', 'run', '-d', '--name', project+'-'+name, '--network', project+'_default',
         '-p', f'127.0.0.1:{port}:{port}', '-e', 'PUID', '-e', 'PGID', '-e', 'TZ=Etc/UTC',
         '-v', f'{cfg}:/config', '-v', f'{media}:/data/media', image)
@@ -73,8 +79,9 @@ def api(name, path, data=None, method=None, form=False):
             body = r.read()
             return json.loads(body) if body and 'json' in r.headers.get_content_type() else None
     except error.HTTPError as ex:
-        # Never log response bodies, service configuration or keys.
-        raise RuntimeError(f'{name} {path} returned {ex.code}') from None
+        # Only identify the operation. Do not log request/response bodies or keys.
+        action = data.get('action', '') if isinstance(data, dict) else ''
+        raise RuntimeError(f'{name} {path} {action} returned {ex.code}') from None
 
 
 def wait(label, fn, timeout=150):
@@ -96,13 +103,19 @@ def avi(path, seconds):
     def chunk(tag, data):
         return tag + struct.pack('<I', len(data)) + data
     size = 64 * 64 * 3
-    main = struct.pack('<14I', 1000000, size, 0, 0, seconds, 0, 1, size, 64, 64, 0, 0, 0, 0)
+    rate = 16000
+    main = struct.pack('<14I', 1000000, size+rate*2, 0, 0, seconds, 0, 2, size, 64, 64, 0, 0, 0, 0)
     stream = struct.pack('<4s4sIHH8I4h', b'vids', b'DIB ', 0, 0, 0, 0, 1, 1, 0, seconds,
                          size, 0xffffffff, 0, 0, 0, 64, 64)
     fmt = struct.pack('<IiiHHIIiiII', 40, 64, 64, 1, 24, 0, size, 0, 0, 0, 0)
+    # Some scanners require both video and audio. Add raw silence.
+    audio = struct.pack('<4s4sIHH8I4h', b'auds', bytes(4), 0, 0, 0, 0, 2, rate*2, 0,
+                        seconds*rate, rate*2, 0xffffffff, 2, 0, 0, 0, 0)
+    pcm = struct.pack('<HHIIHH', 1, 1, rate, rate*2, 2, 16)
     header = chunk(b'LIST', b'hdrl' + chunk(b'avih', main) +
-                   chunk(b'LIST', b'strl' + chunk(b'strh', stream) + chunk(b'strf', fmt)))
-    frame = chunk(b'00db', bytes(size))
+                   chunk(b'LIST', b'strl' + chunk(b'strh', stream) + chunk(b'strf', fmt)) +
+                   chunk(b'LIST', b'strl' + chunk(b'strh', audio) + chunk(b'strf', pcm)))
+    frame = chunk(b'00db', bytes(size)) + chunk(b'01wb', bytes(rate*2))
     length = len(frame) * seconds
     with path.open('xb') as f:
         f.write(b'RIFF' + struct.pack('<I', len(header)+length+16) + b'AVI ' + header)
@@ -141,7 +154,17 @@ def seed(name):
     added = api(name, '/'+kind, record)
     item = added['id']
     files = '/moviefile?movieId=' if movie else '/episodefile?seriesId='
-    data = wait(name+' disk scan', lambda: api(name, files+str(item)))
+    assert added['path'].rstrip('/') == path, 'Unexpected library path'
+    if not movie:
+        wait('Sonarr episodes', lambda: api(name, '/episode?seriesId='+str(item)), 75)
+    command = api(name, '/command', {'name': 'RescanMovie' if movie else 'RescanSeries',
+                                     kind+'Id': item})
+    def scanned():
+        state = api(name, '/command/'+str(command['id']))
+        if state['status'] in ['failed', 'aborted']:
+            raise AssertionError(name+' rescan failed')
+        return state['status'] == 'completed' and api(name, files+str(item))
+    data = wait(name+' disk scan', scanned, 55)
     assert len(data) == 1 and data[0]['size'] == (directory/(filename+'.avi')).stat().st_size
     print(name, 'scanned synthetic media')
     return kind, item, profiles[0]['id'], profiles[1]['id'], sidecar
@@ -207,6 +230,16 @@ try:
             for sub in row.get('subtitles') or []))
     print('PASS: Chix with live Radarr, Sonarr and Bazarr containers')
 finally:
+    # Report only selected scan messages from this disposable library.
+    if __import__('sys').exc_info()[0]:
+        for name in ('radarr','sonarr'):
+            for path in (base/name/'logs').glob('*.debug.txt'):
+                lines = []
+                for entry in path.read_text(errors='replace').splitlines():
+                    if re.search(r'DiskScanService|ImportDecisionMaker|ImportApproved|NotSample|DetectSample|Rescan|rejected|Scanning disk|Error\|', entry, re.I):
+                        if not re.search(r'https?://|password|token|key|auth|[a-f0-9]{30}', entry, re.I):
+                            lines.append(entry[:220])
+                print(name, *lines[-25:], sep='\n')
     for name in ports:
         subprocess.run(['docker', 'rm', '-f', project+'-'+name], check=False)
     run(*dc, 'down', '-v')
