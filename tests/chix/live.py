@@ -186,6 +186,14 @@ def exercise(name, fixture):
     row, = control('preview', fresh=True)['rows']
     print(name, 'preview', row['current'], row['target'], row['blocked'])
     assert row['current'] == current and row['target'] == target and not row['blocked']
+    files = '/moviefile?movieId=' if name == 'radarr' else '/episodefile?seriesId='
+    source, = api(name, files+str(item))
+    assert row['facts']['sizeGB'] == source['size']/1e9
+    score = row['facts']['score']
+    assert isinstance(score, (int, float))
+    if source.get('customFormatScore') is not None:
+        assert score == source['customFormatScore']
+    print(name, 'standalone preview size and CF score verified', score)
     live = lambda: api(name, f'/{kind}/{item}')['qualityProfileId']
     assert live() == current
     control('apply', choices=[row])
@@ -210,7 +218,12 @@ def exercise(name, fixture):
 
 
 try:
-    run(*dc, 'up', '--no-build', '-d')
+    services = subprocess.check_output([*dc, 'config', '--services'], text=True).split()
+    assert services == ['chix'], services
+    run(*dc, 'up', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '180')
+    running = subprocess.check_output([*dc, 'ps', '--services', '--status', 'running'], text=True).split()
+    assert running == ['chix'], running
+    print('Verified single Chix service with no parser:', os.environ.get('CHIX_IMAGE', 'public :dev'))
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(start, ports))
         fixtures = dict(zip(['radarr', 'sonarr'], pool.map(seed, ['radarr', 'sonarr'])))

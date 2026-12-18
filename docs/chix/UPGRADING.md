@@ -15,17 +15,17 @@ objects. Treat all local backups as confidential.
 
 For an existing Profilarr v2 installation, begin with a copy of the configuration.
 Never point two containers at the same writable database. Retain the old image,
-parser and untouched config. First boot runs the 76 upstream migrations and
+optional parser and untouched config. First boot runs the 76 upstream migrations and
 idempotently creates separate `chix_*` tables. Profiles, PCDs, users and login
 settings remain under Profilarr. Chix schedules begin disabled. Review existing
 upstream upgrades independently. Test profile sync and a dry run on a staging
 copy with isolated Arr endpoints before switching production over.
 
 To update an installation built from source, fast-forward the deployment checkout
-to the reviewed revision, set `CHIX_COMMIT` to its full commit hash, rebuild with
-`docker compose -f compose.chix.yml up -d --build --wait` and verify health, login,
+to the reviewed revision, export `CHIX_IMAGE=chix-profilarr:local` and set `CHIX_COMMIT` to its full commit hash, rebuild with
+`docker compose -p chix-dev -f compose.chix.yml -f compose.dev.yml up -d --build --wait chix` and verify health, login,
 the catalog and preview. To roll back, stop the new services, restore the matched
-pre-upgrade snapshot and start the corresponding older app and parser. Reconcile
+pre-upgrade snapshot and start the corresponding older app and any optional parser. Reconcile
 Arr separately. A database rollback does not undo remote actions.
 
 ## Merge a future stable Profilarr release
@@ -62,7 +62,7 @@ deno task generate:api-types
 deno task lint
 deno task check
 deno task test unit
-docker compose -f compose.chix.yml build
+docker compose -f compose.yml -f compose.dev.yml build
 ```
 
 Review any lockfile changes against the upstream tag. Run integration and
@@ -74,7 +74,9 @@ Do not force-push shared history or push upstream tags.
 
 ## Distribution
 
-The app and parser are built together. Branch pushes and pull requests test
+The release workflow builds both images. Only the app runs by default.
+Manual validation without publishing also pulls the public `:dev` app and
+runs the disposable library test without a parser. Branch pushes and pull requests test
 without publishing. A manual Chix validation run on `main` with `publish_dev`
 enabled runs the unit suite, browser checks and a disposable library against
 real Radarr, Sonarr and Bazarr containers. Only after success does the separate

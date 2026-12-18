@@ -1,12 +1,16 @@
+# Source builds. The default local tags are also used by upstream image scans.
 services:
-  profilarr:
+  chix:
     build:
       context: .
       dockerfile: Dockerfile
-    image: profilarr:alpine
+      args:
+        PROFILARR_COMMIT: ${CHIX_COMMIT:-unknown}
+        PROFILARR_VERSION: ${CHIX_VERSION:-2.3.1-chix.dev}
+    image: ${CHIX_IMAGE:-profilarr:alpine}
 
   parser:
     build:
       context: .
       dockerfile: Dockerfile.parser
-    image: profilarr-parser:alpine
+    image: ${CHIX_PARSER_IMAGE:-profilarr-parser:alpine}

@@ -28,8 +28,25 @@ jobs:
       - run: deno task test unit
       - run: deno run -A npm:@sveltejs/kit sync
       - run: deno task check
+  published-dev:
+    if: github.event_name == 'workflow_dispatch' && !inputs.publish_dev && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pull only the public app and test the single-container Unraid setup
+        run: |
+          set -eu
+          test "$(docker compose config --services)" = chix
+          test "$(docker compose -f compose.chix.yml config --images)" = ghcr.io/chix1/chix-profilarr:dev
+          docker compose -f compose.chix.yml pull
+          docker image inspect ghcr.io/chix1/chix-profilarr:dev --format '{{index .RepoDigests 0}}'
+          python3 -u tests/chix/live.py
   containers:
     runs-on: ubuntu-latest
+    env:
+      CHIX_IMAGE: chix-profilarr:local
+      CHIX_PARSER_IMAGE: chix-profilarr-parser:local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -41,12 +58,12 @@ jobs:
           export CHIX_VERSION=2.3.1-chix.dev
           if [[ "$GITHUB_REF" = refs/tags/chix-v* ]]; then export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"; fi
           export CHIX_COMMIT="$GITHUB_SHA"
-          docker compose -f compose.chix.yml build
+          docker compose -f compose.yml -f compose.dev.yml build
       - name: Real Radarr, Sonarr and Bazarr disposable library
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/chix-v')
         timeout-minutes: 18
         run: python3 -u tests/chix/live.py
-      - name: Verify startup, persistent config and parser
+      - name: Verify standalone startup, restart and automation, then opt in to the parser
         run: |
           set -eu
           export WEBUI_PORT=127.0.0.1:16868
@@ -57,11 +74,14 @@ jobs:
           sudo chgrp 100 "$CHIX_MEDIA" "$CHIX_BACKUPS"
           chmod 0775 "$CHIX_MEDIA" "$CHIX_BACKUPS"
           dc() { docker compose -f compose.chix.yml "$@"; }
-          trap 'dc logs --tail 60; docker rm -f chix-fixture 2>/dev/null || true; dc down' EXIT
+          duo() { docker compose -f compose.chix.yml -f compose.chix.parser.yml "$@"; }
+          trap 'dc logs --tail 60; docker rm -f chix-fixture 2>/dev/null || true; duo down' EXIT
+          test "$(docker compose config --services)" = chix
+          test "$(dc config --services)" = chix
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
           dc exec -T chix env LD_LIBRARY_PATH= ffprobe -version
-          dc exec -T parser wget -qO- http://localhost:5000/health
+          test "$(dc ps --services --status running)" = chix
           dc stop chix
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
@@ -69,6 +89,11 @@ jobs:
           AUTH=off dc up --no-build --wait --wait-timeout 180
           node tests/chix/browser.mjs
           docker exec chix-fixture deno eval "const x=await (await fetch('http://127.0.0.1:7878/counts')).json(); if(x.edits!==1||x.grabs!==0||x.current!==2) Deno.exit(1);"
+          test "$(dc ps --services --status running)" = chix
+          echo "Standalone browser and restart checks passed"
+          duo up --no-build --wait --wait-timeout 180
+          duo exec -T chix curl -fsS http://parser:5000/health
+          curl -fsS http://localhost:16868/api/v1/health
       - name: Save tested release images
         if: startsWith(github.ref, 'refs/tags/chix-v') || (github.ref == 'refs/heads/main' && inputs.publish_dev)
         run: docker save chix-profilarr:local chix-profilarr-parser:local | gzip > /tmp/chix-images.tar.gz

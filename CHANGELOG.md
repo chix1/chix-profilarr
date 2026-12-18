@@ -10,7 +10,11 @@
   safe restoration, Swedish and English policies and optional Bazarr requests.
 - Added candidate-specific storage checks, per-instance budgets and measured
   savings reporting. Integrated the backup gate with existing live Upgrades.
-- Added opt-in Compose deployment, independent CI and versioned release gates.
+- Default Compose and Unraid deployments run only the Chix app. Enable
+  the parser separately with `compose.chix.parser.yml` for upstream testing.
+  Source builds use `compose.dev.yml`. Both standalone and optional modes
+  are checked in CI.
+- Added independent CI and versioned release gates.
   Manual development builds require a live Radarr, Sonarr and Bazarr test
   before publishing the two `:dev` packages. Stable tags are independent.
 

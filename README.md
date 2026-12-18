@@ -14,14 +14,13 @@ Storage Overview for candidate-specific searches. Existing profile authoring,
 PCDs, sync and login stay in Profilarr. Arr handles media downloads and imports.
 
 **Development build.** All new automation starts off. Test on disposable data
-and verify the backup catalog before enabling replacements. The source-build
-[Compose project](compose.chix.yml) mounts media read-only by default.
-See [Unraid dev images](docs/chix/UNRAID.md#test-the-dev-images) to pull the
-app and parser as a pair. To build both from source, run the following.
+and verify the backup catalog before enabling replacements. The default
+[Compose file](compose.chix.yml) pulls only `ghcr.io/chix1/chix-profilarr:dev`
+and mounts media read-only. See the [Unraid guide](docs/chix/UNRAID.md) for
+mounts, source builds and optional parser-based testing tools.
 
 ```sh
-export CHIX_COMMIT="$(git rev-parse HEAD)"
-docker compose -f compose.chix.yml up -d --build --wait
+docker compose -f compose.chix.yml up -d --wait
 ```
 
 ## Upstream Profilarr README

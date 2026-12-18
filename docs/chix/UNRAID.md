@@ -1,8 +1,13 @@
 # Install Chix-Profilarr on Unraid
 
-This is an unofficial development build based on Profilarr v2.3.1. Use a disposable
-library for the first run. The default Compose example builds both images from
-source, leaves authentication on and mounts the media library read-only.
+Run **one container** using `ghcr.io/chix1/chix-profilarr:dev` on amd64 Unraid.
+This unofficial Profilarr v2.3.1 fork connects to your existing Radarr, Sonarr
+and optional Bazarr services. Dynamic Profiles, CF scoring, Storage Overview
+and Subtitle Protection work without the parser. The parser enables the
+upstream Custom Format and quality profile testing tools.
+
+Use a separate test library first. A read-only media mount protects against
+filesystem writes from Chix. It still allows API requests to Arr.
 
 ## 1. Prepare storage
 
@@ -26,18 +31,34 @@ Identify Arr and Bazarr by their reachable LAN URLs or Docker DNS names.
 
 ## 2. Choose a deployment
 
+### Unraid Docker tab
+
+Select **Docker → Add Container**. Set **Name** to `chix-profilarr-dev`,
+**Repository** to `ghcr.io/chix1/chix-profilarr:dev` and **Network Type** to
+`bridge`. Leave privileged mode off. Add these mappings using
+**Add another Path, Port, Variable, Label or Device**.
+
+| Type     | Container          | Example host value                         | Access              |
+| -------- | ------------------ | ------------------------------------------ | ------------------- |
+| TCP port | `6868`             | `6868`                                     | Web UI              |
+| Path     | `/config`          | `/mnt/user/appdata/chix-profilarr-dev`     | Read/write          |
+| Path     | `/data/media`      | `/mnt/user/data/chix-test/media`           | Read-only initially |
+| Path     | `/subtitle-backup` | `/mnt/user/data/chix-test/subtitle-backup` | Read/write          |
+
+Set the variables `PUID=99`, `PGID=100`, `UMASK=002`, `TZ=Europe/Stockholm`
+and `AUTH=on` as appropriate for your shares. Leave both parser variables
+unset. No port 5000 or Docker socket is needed. Apply the template,
+open `http://UNRAID-IP:6868` and create the first account. Continue with
+section 3. Use your server's LAN address for services outside this container.
+
 ### Test the dev images
 
-Use a fresh directory on an amd64 Unraid host with Docker Compose v2.
-Download [compose.chix.yml](../../compose.chix.yml) there. The dev channel
-uses the two images built by the same successful manual validation run.
-Keep the dev configuration and backup catalog separate from production.
-Create the media and backup directories first and adjust the example
-`.env` file to your test shares.
+For Compose v2, download only [compose.chix.yml](../../compose.chix.yml)
+to a fresh directory. This file pulls a single public app image by default.
+Create the folders first. Save the following as `.env` beside the file and
+adjust the host paths to your test shares.
 
 ```dotenv
-CHIX_IMAGE=ghcr.io/chix1/chix-profilarr:dev
-CHIX_PARSER_IMAGE=ghcr.io/chix1/chix-profilarr-parser:dev
 CHIX_CONFIG=/mnt/user/appdata/chix-profilarr-dev
 CHIX_MEDIA=/mnt/user/data/chix-test/media
 CHIX_BACKUPS=/mnt/user/data/chix-test/subtitle-backup
@@ -50,73 +71,60 @@ TZ=Europe/Stockholm
 AUTH=on
 ```
 
-If GHCR requires authentication, use `docker login ghcr.io -u YOUR_GITHUB_NAME`
-and enter a [classic token with read:packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
-at the password prompt. Keep tokens out of the Compose and environment files.
-
 ```sh
 docker compose -p chix-dev -f compose.chix.yml config --images
 docker compose -p chix-dev -f compose.chix.yml pull
-docker compose -p chix-dev -f compose.chix.yml up -d --no-build --wait
+docker compose -p chix-dev -f compose.chix.yml up -d --wait
 docker compose -p chix-dev -f compose.chix.yml ps
 ```
 
-Confirm both image names end in `:dev` before starting. Use the same
-`-p chix-dev` option for later commands. Open `http://UNRAID-IP:6868`,
-complete account setup, then continue with section 3. A read-only filesystem
-does not prevent API requests to Arr. Use disposable Arr instances for write
-tests. Pull both images together when updating. For a reproducible installation,
-replace the two tags with the matching image digests from the Actions summary.
+The first command should show only `ghcr.io/chix1/chix-profilarr:dev`.
+Open `http://UNRAID-IP:6868` and create the first account. Use the same
+project name (`-p chix-dev`) for later commands. Change only the host port
+if 6868 is in use. Set `ORIGIN` to the external scheme, hostname and port
+when proxied. Use a TLS proxy for remote access.
 
-### Build from the repository
+### Switching from two containers
 
-On an amd64 Docker host with Compose v2 and Git, use the Unraid terminal or
-an equivalent Compose project directory.
+Keep your existing project name, app configuration, backup catalog and host
+paths. Stop the old parser using the previous Compose file before replacing
+that file, or stop the parser in Unraid. Remove `PARSER_HOST` and `PARSER_PORT`
+from the app template. Remove any parser dependency and `CHIX_PARSER_IMAGE`
+from your custom deployment. Recreate only the app using the same mounts.
+For the previous `chix-dev` project, use the commands above. Check health
+and the backup catalog before removing the stopped parser. Keep all data
+volumes. The existing app image already supports this setup.
+
+### Optional testing tools
+
+Only if you want the upstream testing tools, download
+[compose.chix.parser.yml](../../compose.chix.parser.yml) alongside the
+standalone file. The extra file adds the parser, sets the internal hostname
+and waits for parser health. Port 5000 stays inside the Compose network.
+
+```sh
+docker compose -p chix-dev -f compose.chix.yml -f compose.chix.parser.yml pull
+docker compose -p chix-dev -f compose.chix.yml -f compose.chix.parser.yml up -d --wait
+```
+
+For the Unraid Docker tab, put both containers on the same custom bridge.
+Use `ghcr.io/chix1/chix-profilarr-parser:dev` with name `chix-parser`,
+then set `PARSER_HOST=chix-parser` and `PARSER_PORT=5000` on Chix.
+Keep both images on matching versions when using this option.
+
+### Build the app from source
+
+Use a fresh checkout with Git and Compose v2. Prepare `.env` as above.
+The build override supplies the Dockerfiles. Select just `chix` to leave
+the parser out of the build and startup.
 
 ```sh
 git clone https://github.com/chix1/chix-profilarr.git
 cd chix-profilarr
-git remote add upstream https://github.com/Dictionarry-Hub/profilarr.git
-git rev-parse HEAD
-```
-
-Save the following as `.env` beside `compose.chix.yml`. Change the paths,
-user IDs, port and timezone to fit your server. Record the commit printed above
-as `CHIX_COMMIT` so the source link refers to this exact revision.
-
-```dotenv
-CHIX_CONFIG=/mnt/user/appdata/chix-profilarr
-CHIX_MEDIA=/mnt/user/data/media
-CHIX_BACKUPS=/mnt/user/data/assets/subtitle-backup
-CHIX_ACCESS=ro
-PUID=99
-PGID=100
-UMASK=002
-TZ=Europe/Stockholm
-WEBUI_PORT=6868
-AUTH=on
-```
-
-```sh
+export CHIX_IMAGE=chix-profilarr:local
 export CHIX_COMMIT="$(git rev-parse HEAD)"
-docker compose -f compose.chix.yml config --quiet
-docker compose -f compose.chix.yml up -d --build --wait
-docker compose -f compose.chix.yml ps
+docker compose -p chix-dev -f compose.chix.yml -f compose.dev.yml up -d --build --wait chix
 ```
-
-Open `http://UNRAID-IP:6868` using the chosen host port and complete the upstream
-account setup before exposing the service. Put a TLS proxy in front of remote
-access. Set `ORIGIN` to the external scheme, hostname and port when proxied.
-The parser listens on port 5000 only on the Compose network. Keep both services
-on the same revision. Neither privileged mode nor a Docker socket is required.
-The Dockerfiles retain the upstream Linux arm64 build path, but the fork workflow
-currently verifies and releases amd64 only.
-
-If using Unraid's Docker template UI, build the local images first with Compose,
-then use `chix-profilarr:local` and `chix-profilarr-parser:local` on the same
-custom bridge. Set `PARSER_HOST` to the parser container name and `PARSER_PORT` to 5000. Configure the mounts and environment above. Keep port 6868 inside the
-container. Changing the container port also requires changing `PORT`. Set
-`CHIX_MEDIA_ROOT` and `CHIX_BACKUP_ROOT` if using different container paths.
 
 ## 3. Verify before enabling automation
 
@@ -131,12 +139,12 @@ container. Changing the container port also requires changing `PORT`. Set
 3. Save, run **Back up library**, inspect the catalog and resolve missing
    inventories and failed checks. Check that the host backup share has
    checksum-named objects. Stop and start the container and verify the same catalog.
-4. To test restore, give a disposable media subtree write access, set
-   `CHIX_ACCESS=rw` and recreate the service. Verify manual recovery of a test
+4. To test restore, make only the disposable media mount writable in the
+   Unraid template or set `CHIX_ACCESS=rw` in Compose. Recreate the service. Verify manual recovery of a test
    subtitle under a new video basename. Read the [operations guide](OPERATIONS.md)
    before enabling any schedules. Keep real media read-only until satisfied.
-5. For shutdown use `docker compose -f compose.chix.yml stop`. Persist all three
-   mounts. See [backup and upgrades](UPGRADING.md) before changing versions.
+5. Stop the app in Unraid or use `docker compose -p chix-dev -f compose.chix.yml stop`.
+   Persist all three mounts. See [backup and upgrades](UPGRADING.md) before changing versions.
 
 Do not put credentials into the source tree, build arguments or image layers.
 Enter integration keys in the authenticated UI. The configuration database and
