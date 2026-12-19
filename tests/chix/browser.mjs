@@ -69,6 +69,29 @@ try {
 	console.log(
 		'Verified rules, preview, candidate inspection, one approved edit, backup and storage views, and mobile activity.'
 	);
+	await page.goto(origin + '/arr/1/automation/adaptive');
+	await page.getByRole('heading', { name: 'Chix – Adaptive Quality v1', exact: true }).waitFor();
+	await button('Preview changes').click();
+	await page
+		.getByText('Preview complete. No changes written to Radarr or Sonarr.', { exact: true })
+		.waitFor();
+	await button('Paper Moon Fixture').click();
+	await page.getByText('Decision trace and metadata sources', { exact: true }).click();
+	await page.getByRole('heading', { name: 'Paper Moon Fixture', exact: true }).waitFor();
+	assert.equal(
+		await page
+			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
+			.getAttribute('aria-checked'),
+		'false'
+	);
+	await page.reload();
+	assert.equal(
+		await page
+			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
+			.getAttribute('aria-checked'),
+		'false'
+	);
+	console.log('Verified adaptive baseline preview, explanation, mobile UI and disabled defaults.');
 } catch (e) {
 	console.error((await page.locator('body').innerText()).slice(-1800));
 	throw e;

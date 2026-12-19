@@ -15,6 +15,7 @@ import {
 	type Entry
 } from './store.ts';
 import { cache as upstream } from '$cache/cache.ts';
+import { adaptiveSettings, adaptivePreview, adaptiveApplied } from './adaptive.ts';
 
 export function excluded(t: Title, s: Settings) {
 	if (s.locked.includes(t.id)) return 'Manually locked';
@@ -68,6 +69,10 @@ export function guard(
 export type Approval = { id: number; external: string; current: number; target: number };
 export function preview(id: number, lib: Library, s: Settings) {
 	const now = Date.now();
+	const adaptive = adaptiveSettings(id).config;
+	const decisions = adaptive.enabled
+		? new Map(adaptivePreview(id, lib).map((r) => [r.id, r]))
+		: undefined;
 	const changes = db.query<Entry>(
 		"SELECT * FROM chix_history WHERE instance=? AND kind='profile' AND status!='dismissed' ORDER BY id DESC",
 		id
@@ -104,7 +109,10 @@ export function preview(id: number, lib: Library, s: Settings) {
 			.map((r) => [r.identity, r.status])
 	);
 	return lib.items.map((t) => {
-		const { target, reason } = decide(t.facts, t.current, s.rules, s.fallback, now);
+		const decision = decisions?.get(t.id);
+		const { target, reason } = decision
+			? { target: decision.targetId, reason: `${decision.rule} · ${decision.target}` }
+			: decide(t.facts, t.current, s.rules, s.fallback, now);
 		const status = s.protect
 			? t.files.length
 				? t.files.map((f) => protectedFiles.get(f.identity) ?? 'unverified')
@@ -113,6 +121,7 @@ export function preview(id: number, lib: Library, s: Settings) {
 		const changes = byItem.get(t.id) ?? [];
 		const blocked =
 			stop ||
+			decision?.blocked ||
 			(pending.has(t.id) ? 'Replacement in progress' : '') ||
 			(!profiles.has(target) || !profiles.has(t.current) ? 'Unknown profile' : '') ||
 			guard(t, s, changes, target, now);
@@ -143,6 +152,8 @@ export async function assign(
 	manual = false
 ) {
 	writable(a.id, s);
+	const adaptive = adaptiveSettings(a.id).config;
+	if (!approved && adaptive.enabled && !adaptive.automatic) return [];
 	const proposals = preview(a.id, lib, s);
 	const limit = Math.min(s.perRun, s.perDay - budget(a.id, 'profile'));
 	if (approved) ensure(approved.length <= limit, 'Selection exceeds run or daily limit.');
@@ -208,6 +219,7 @@ export async function assign(
 			});
 			ensure((await read()).qualityProfileId === req.target, 'Assignment unverified');
 			finish(log, 'applied', reason);
+			if (adaptive.enabled) adaptiveApplied(a.id, t.external, req.target);
 			outcome.push(`${t.title} · assigned`);
 		} catch {
 			finish(log, 'uncertain', 'Verify the live profile before overriding.');

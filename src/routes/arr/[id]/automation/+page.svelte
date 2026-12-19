@@ -177,6 +177,9 @@
 </script>
 
 <PageMeta title={data.instance.name + ' · Automation'} />
+<a class="mb-4 inline-block underline" href={`/arr/${data.instance.id}/automation/adaptive`}
+	>Chix – Adaptive Quality v1 · Baseline editor and simulation</a
+>
 <div class="chix text-sm text-neutral-900 dark:text-neutral-100">
 	<StickyCard position="top">
 		<div slot="left">

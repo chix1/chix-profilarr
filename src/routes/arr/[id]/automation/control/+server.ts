@@ -25,6 +25,15 @@ import { Bazarr } from '$lib/server/chix/bazarr.ts';
 import { search, replace, limit } from '$lib/server/chix/replacement.ts';
 import { scheduleChix } from '$jobs/chixSchedule.ts';
 import { validate } from '$shared/chix/settings.ts';
+import {
+	adaptiveSettings,
+	saveAdaptive,
+	adaptivePreview,
+	adaptiveSummary
+} from '$lib/server/chix/adaptive.ts';
+import { adaptiveMetadata, verifyCatalog } from '$lib/server/chix/adaptive-metadata.ts';
+import { validateAdaptive, baseline } from '$shared/chix/adaptive-config.ts';
+import { state } from '$lib/server/chix/store.ts';
 
 export const POST: RequestHandler = async ({ request, params, url }) => {
 	if (
@@ -69,6 +78,100 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 		}
 		return await exclusive(id, async () => {
 			const { config: s, secrets, revision: current } = settings(id);
+			if (typeof action === 'string' && action.startsWith('adaptive-')) {
+				const saved = adaptiveSettings(id);
+				if (action === 'adaptive-apply-lock') {
+					ensure(confirmed === true, 'Confirm the selected locked profile assignment.');
+					ensure(body.adaptiveRevision === saved.revision, 'Settings changed. Reload first.');
+					const client = connect(a);
+					try {
+						const lib = await library(a, client, s, true, Number(body.item));
+						const title = lib.items.find((t) => t.id === Number(body.item));
+						ensure(title, 'Unknown title');
+						const key = saved.config.locks[title.external];
+						const target = key ? saved.config.mappings[key] : undefined;
+						ensure(target, 'Save a mapped profile lock first.');
+						const changes = await assign(
+							a,
+							client,
+							s,
+							lib,
+							[{ id: title.id, external: title.external, current: title.current, target }],
+							true
+						);
+						return json({ notice: changes.join(' · ') });
+					} finally {
+						client.close();
+					}
+				}
+				if (
+					action === 'adaptive-save' ||
+					action === 'adaptive-reset' ||
+					action === 'adaptive-duplicate'
+				) {
+					ensure(
+						body.adaptiveRevision === saved.revision,
+						'Adaptive settings changed. Reload first.'
+					);
+					let draft = body.adaptive;
+					if (action === 'adaptive-reset')
+						draft = {
+							...baseline(),
+							mappings: saved.config.mappings,
+							locks: saved.config.locks,
+							overrides: saved.config.overrides
+						};
+					ensure(validateAdaptive(draft), 'Invalid adaptive configuration.');
+					ensure(!draft.automatic || confirmed === true, 'Confirm automatic profile application.');
+					if (action === 'adaptive-duplicate') {
+						const copies = state<unknown[]>(id, 'adaptive:copies', []);
+						put(id, 'adaptive:copies', [...copies.slice(-19), saved]);
+						draft = { ...draft, name: draft.name + ' (copy)', automatic: false };
+					}
+					saveAdaptive(id, draft, saved.revision);
+					scheduleChix(id);
+					return json({ saved: adaptiveSettings(id), copies: state(id, 'adaptive:copies', []) });
+				}
+				if (action === 'adaptive-catalog') {
+					ensure(
+						body.adaptiveRevision === saved.revision,
+						'Adaptive settings changed. Reload first.'
+					);
+					const config = await verifyCatalog(id, saved.config);
+					saveAdaptive(id, config, saved.revision);
+					return json({ saved: adaptiveSettings(id) });
+				}
+				if (action === 'adaptive-preview') {
+					const draft = body.adaptive ?? saved.config;
+					ensure(validateAdaptive(draft), 'Invalid adaptive configuration.');
+					const client = connect(a);
+					try {
+						const lib = await library(a, client, s, body.fresh === true);
+						const metadata = await adaptiveMetadata(
+							id,
+							lib.items,
+							draft,
+							body.force === true,
+							Number(body.item) || undefined
+						);
+						const persist = JSON.stringify(draft) === JSON.stringify(saved.config);
+						const rows = adaptivePreview(id, lib, draft, metadata, persist);
+						return json({
+							rows,
+							summary: adaptiveSummary(rows),
+							profiles: lib.profiles.map((p) => ({ id: p.id, name: p.name })),
+							progress: state(id, 'adaptive:progress', {})
+						});
+					} finally {
+						client.close();
+					}
+				}
+				return json({
+					saved,
+					progress: state(id, 'adaptive:progress', {}),
+					copies: state(id, 'adaptive:copies', [])
+				});
+			}
 			ensure(current === revision, 'Settings changed. Reload this page.');
 			if (action === 'save') {
 				save(id, body.config, body.keys ?? {}, revision, confirmed === true);
@@ -120,7 +223,10 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 					const draft = body.config ?? s;
 					ensure(validate(draft), 'Complete the rules and settings before preview.');
 					const lib = await library(a, client, s, body.fresh === true);
-					await enrich(id, lib.items, s, secrets);
+					if (adaptiveSettings(id).config.enabled) {
+						const c = adaptiveSettings(id).config;
+						adaptivePreview(id, lib, c, await adaptiveMetadata(id, lib.items, c), true);
+					} else await enrich(id, lib.items, s, secrets);
 					summarize(id, lib);
 					return result(`${lib.items.length} titles reviewed`, {
 						rows: preview(id, lib, draft),
@@ -171,7 +277,12 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 						'Invalid selection or run limit.'
 					);
 					const lib = await library(a, client, s, true);
-					if (action === 'apply') await enrich(id, lib.items, s, secrets);
+					if (action === 'apply') {
+						const c = adaptiveSettings(id).config;
+						if (c.enabled)
+							adaptivePreview(id, lib, c, await adaptiveMetadata(id, lib.items, c), true);
+						else await enrich(id, lib.items, s, secrets);
+					}
 					const changes = await assign(a, client, s, lib, choices, action === 'override');
 					return result(changes.slice(0, 10).join(' · ') || 'No changes');
 				}

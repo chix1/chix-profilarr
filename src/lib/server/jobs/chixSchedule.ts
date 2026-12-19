@@ -3,6 +3,7 @@ import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { upsertScheduledJob } from './queueService.ts';
 import { settings, paused, put } from '../chix/store.ts';
 import { subtitlePattern } from '../chix/files.ts';
+import { adaptiveSettings } from '../chix/adaptive.ts';
 
 const watches = new Map<number, Deno.FsWatcher>();
 export function scheduleChix(id: number, wake = false) {
@@ -10,7 +11,7 @@ export function scheduleChix(id: number, wake = false) {
 	const { config: s } = settings(id);
 	const enabled =
 		arrInstancesQueries.getById(id)?.enabled &&
-		(s.protect || (s.enabled && (s.scheduled || s.replace)));
+		(s.protect || adaptiveSettings(id).config.enabled || (s.enabled && (s.scheduled || s.replace)));
 	if (!enabled || !s.watch || !s.protect) {
 		watches.get(id)?.close();
 		watches.delete(id);

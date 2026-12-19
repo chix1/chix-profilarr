@@ -1,0 +1,1406 @@
+{
+	"version": 1,
+	"name": "Chix – Adaptive Quality v1",
+	"enabled": false,
+	"automatic": false,
+	"profiles": {
+		"movie_cinematic": {
+			"name": "Movie – Cinematic",
+			"resolution": 2160,
+			"min": 4,
+			"target": 6,
+			"max": 8,
+			"rank": 4
+		},
+		"movie_premium": {
+			"name": "Movie – Premium",
+			"resolution": 2160,
+			"min": 2,
+			"target": 3,
+			"max": 4,
+			"rank": 3
+		},
+		"movie_standard": {
+			"name": "Movie – Standard",
+			"resolution": 1080,
+			"min": 1.3,
+			"target": 1.8,
+			"max": 2.5,
+			"rank": 2
+		},
+		"movie_compact": {
+			"name": "Movie – Compact",
+			"resolution": 1080,
+			"min": 0.8,
+			"target": 1.2,
+			"max": 1.5,
+			"rank": 1
+		},
+		"tv_cinematic": {
+			"name": "TV – Cinematic",
+			"resolution": 2160,
+			"min": 2,
+			"target": 3,
+			"max": 4,
+			"rank": 3
+		},
+		"tv_standard": {
+			"name": "TV – Standard",
+			"resolution": 1080,
+			"min": 0.9,
+			"target": 1.3,
+			"max": 1.8,
+			"rank": 2
+		},
+		"tv_compact": {
+			"name": "TV – Compact",
+			"resolution": 1080,
+			"min": 0.5,
+			"target": 0.8,
+			"max": 1,
+			"rank": 1
+		}
+	},
+	"mappings": {},
+	"genres": {
+		"movie": {
+			"28": {
+				"name": "Action",
+				"class": "visual"
+			},
+			"12": {
+				"name": "Adventure",
+				"class": "visual"
+			},
+			"16": {
+				"name": "Animation",
+				"class": "medium"
+			},
+			"35": {
+				"name": "Comedy",
+				"class": "low"
+			},
+			"80": {
+				"name": "Crime",
+				"class": "medium"
+			},
+			"99": {
+				"name": "Documentary",
+				"class": "medium"
+			},
+			"18": {
+				"name": "Drama",
+				"class": "medium"
+			},
+			"10751": {
+				"name": "Family",
+				"class": "neutral"
+			},
+			"14": {
+				"name": "Fantasy",
+				"class": "visual"
+			},
+			"36": {
+				"name": "History",
+				"class": "medium"
+			},
+			"27": {
+				"name": "Horror",
+				"class": "medium"
+			},
+			"10402": {
+				"name": "Music",
+				"class": "medium"
+			},
+			"9648": {
+				"name": "Mystery",
+				"class": "medium"
+			},
+			"10749": {
+				"name": "Romance",
+				"class": "low"
+			},
+			"878": {
+				"name": "Science Fiction",
+				"class": "visual"
+			},
+			"10770": {
+				"name": "TV Movie",
+				"class": "neutral"
+			},
+			"53": {
+				"name": "Thriller",
+				"class": "medium"
+			},
+			"10752": {
+				"name": "War",
+				"class": "visual"
+			},
+			"37": {
+				"name": "Western",
+				"class": "medium"
+			}
+		},
+		"tv": {
+			"10759": {
+				"name": "Action & Adventure",
+				"class": "visual"
+			},
+			"16": {
+				"name": "Animation",
+				"class": "medium"
+			},
+			"35": {
+				"name": "Comedy",
+				"class": "low"
+			},
+			"80": {
+				"name": "Crime",
+				"class": "medium"
+			},
+			"99": {
+				"name": "Documentary",
+				"class": "medium"
+			},
+			"18": {
+				"name": "Drama",
+				"class": "medium"
+			},
+			"10751": {
+				"name": "Family",
+				"class": "neutral"
+			},
+			"10762": {
+				"name": "Kids",
+				"class": "neutral"
+			},
+			"9648": {
+				"name": "Mystery",
+				"class": "medium"
+			},
+			"10763": {
+				"name": "News",
+				"class": "strongLow"
+			},
+			"10764": {
+				"name": "Reality",
+				"class": "strongLow"
+			},
+			"10765": {
+				"name": "Sci-Fi & Fantasy",
+				"class": "visual"
+			},
+			"10766": {
+				"name": "Soap",
+				"class": "strongLow"
+			},
+			"10767": {
+				"name": "Talk",
+				"class": "strongLow"
+			},
+			"10768": {
+				"name": "War & Politics",
+				"class": "medium"
+			},
+			"37": {
+				"name": "Western",
+				"class": "medium"
+			}
+		}
+	},
+	"keywords": [
+		{
+			"name": "space opera",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "space travel",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "space exploration",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "outer space",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "deep space",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "space battle",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "space station",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "spaceship",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "alien planet",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "alien invasion",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "extraterrestrial life",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "interstellar travel",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "interplanetary travel",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "galactic war",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "space colony",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "parallel universe",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "alternate dimension",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "cyberpunk",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "futuristic city",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "science fantasy",
+			"group": "Space",
+			"level": "high",
+			"genres": [878, 10765, 28, 12, 10759]
+		},
+		{
+			"name": "epic fantasy",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "high fantasy",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "dark fantasy",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "fantasy world",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "magical world",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "mythical creature",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "mythological creature",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "dragon",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "dragon rider",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "giant monster",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "kaiju",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "sword and sorcery",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "mythology",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "magical creature",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "ancient civilization",
+			"group": "Fantasy",
+			"level": "high",
+			"genres": [14, 10765, 12, 10759, 16]
+		},
+		{
+			"name": "superhero",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "superhero team",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "superpowers",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "superhuman",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "superhuman strength",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "supervillain",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "superhero universe",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "mutant",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "powered armor",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "giant robot",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "mecha",
+			"group": "Superheroes",
+			"level": "high",
+			"genres": [28, 12, 14, 878, 16, 10759, 10765]
+		},
+		{
+			"name": "natural disaster",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "disaster movie",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "earthquake",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "tsunami",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "volcanic eruption",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "tornado",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "hurricane",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "asteroid",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "meteorite",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "end of the world",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "apocalypse",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "post-apocalyptic",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "zombie apocalypse",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "mass destruction",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "aerial combat",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "air battle",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "naval battle",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "tank battle",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "large scale battle",
+			"group": "Action",
+			"level": "high",
+			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+		},
+		{
+			"name": "wildlife",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "wild animals",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "natural history",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "nature documentary",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "animal behavior",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "marine biology",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "marine life",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "underwater",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "underwater world",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "deep sea",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "deep sea exploration",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "coral reef",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "ocean life",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "rainforest",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "oceanography",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "arctic",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "antarctica",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "wilderness",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "national park",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "aerial photography",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "landscape",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "mountaineering",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "underwater photography",
+			"group": "Nature",
+			"level": "high",
+			"genres": [99, 12, 10759]
+		},
+		{
+			"name": "psychological thriller",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "psychological horror",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "supernatural horror",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "gothic horror",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "haunted house",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "survival horror",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "serial killer",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "film noir",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "neo-noir",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "period drama",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "period piece",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "historical drama",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "historical fiction",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "costume drama",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "medieval",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "ancient rome",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "world war i",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "world war ii",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "vietnam war",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "war drama",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "organized crime",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "mafia",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "true crime",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "detective",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "police investigation",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "espionage",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "spy",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "dystopia",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "time travel",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "alternate history",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "martial arts",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "car chase",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "street racing",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "musical",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "concert",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "live performance",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "stop motion",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "anime",
+			"group": "Sensitive",
+			"level": "medium",
+			"genres": []
+		},
+		{
+			"name": "sitcom",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "situation comedy",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "workplace comedy",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "family sitcom",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "teen sitcom",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "stand-up comedy",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "sketch comedy",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "sketch show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "talk show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "late-night show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "panel show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "game show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "quiz show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "reality competition",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "reality show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "dating show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "cooking show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "talent show",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "soap opera",
+			"group": "Strong Low",
+			"level": "strongLow",
+			"genres": []
+		},
+		{
+			"name": "stand-up comedian",
+			"group": "Weak Low",
+			"level": "weakLow",
+			"genres": []
+		},
+		{
+			"name": "interview",
+			"group": "Weak Low",
+			"level": "weakLow",
+			"genres": []
+		},
+		{
+			"name": "mockumentary",
+			"group": "Weak Low",
+			"level": "weakLow",
+			"genres": []
+		}
+	],
+	"thresholds": {
+		"movie": {
+			"imdb": [
+				{
+					"class": "EXCEPTIONAL",
+					"rating": 8,
+					"votes": 250000
+				},
+				{
+					"class": "HIGH",
+					"rating": 7.3,
+					"votes": 50000
+				},
+				{
+					"class": "NORMAL",
+					"rating": 6.3,
+					"votes": 10000
+				}
+			],
+			"tmdb": [
+				{
+					"class": "EXCEPTIONAL",
+					"rating": 8,
+					"votes": 5000
+				},
+				{
+					"class": "HIGH",
+					"rating": 7.3,
+					"votes": 1000
+				},
+				{
+					"class": "NORMAL",
+					"rating": 6.3,
+					"votes": 200
+				}
+			]
+		},
+		"tv": {
+			"imdb": [
+				{
+					"class": "EXCEPTIONAL",
+					"rating": 8.5,
+					"votes": 100000
+				},
+				{
+					"class": "HIGH",
+					"rating": 7.8,
+					"votes": 20000
+				},
+				{
+					"class": "NORMAL",
+					"rating": 6.8,
+					"votes": 5000
+				}
+			],
+			"tmdb": [
+				{
+					"class": "EXCEPTIONAL",
+					"rating": 8.5,
+					"votes": 2000
+				},
+				{
+					"class": "HIGH",
+					"rating": 7.8,
+					"votes": 500
+				},
+				{
+					"class": "NORMAL",
+					"rating": 6.8,
+					"votes": 100
+				}
+			]
+		}
+	},
+	"alternatives": {
+		"movie": {
+			"imdb": [
+				{
+					"rating": 6.5,
+					"votes": 500000
+				},
+				{
+					"rating": 8.2,
+					"votes": 10000
+				}
+			],
+			"tmdb": [
+				{
+					"rating": 6.5,
+					"votes": 10000
+				},
+				{
+					"rating": 8.2,
+					"votes": 300
+				}
+			]
+		},
+		"tv": {
+			"imdb": [
+				{
+					"rating": 7,
+					"votes": 200000
+				},
+				{
+					"rating": 8.2,
+					"votes": 10000
+				}
+			],
+			"tmdb": [
+				{
+					"rating": 7,
+					"votes": 4000
+				},
+				{
+					"rating": 8.2,
+					"votes": 300
+				}
+			]
+		}
+	},
+	"regions": [
+		{
+			"languages": ["sv"],
+			"countries": ["SE"],
+			"multiplier": 0.2
+		}
+	],
+	"awards": [],
+	"overrides": {},
+	"locks": {},
+	"rules": {
+		"movie": [
+			{
+				"id": "M02",
+				"target": "movie_cinematic",
+				"visual": ["HIGH"],
+				"audience": ["EXCEPTIONAL"]
+			},
+			{
+				"id": "M03",
+				"target": "movie_cinematic",
+				"visual": ["HIGH"],
+				"audience": ["HIGH", "EXCEPTIONAL"],
+				"award": true
+			},
+			{
+				"id": "M04",
+				"target": "movie_premium",
+				"visual": ["HIGH"],
+				"audience": ["HIGH"]
+			},
+			{
+				"id": "M05",
+				"target": "movie_premium",
+				"visual": ["HIGH"],
+				"relevance": ["NEW", "UPCOMING"]
+			},
+			{
+				"id": "M06",
+				"target": "movie_premium",
+				"visual": ["MEDIUM"],
+				"audience": ["EXCEPTIONAL"]
+			},
+			{
+				"id": "M07",
+				"target": "movie_premium",
+				"visual": ["MEDIUM"],
+				"relevance": ["NEW", "UPCOMING"]
+			},
+			{
+				"id": "M08",
+				"target": "movie_standard",
+				"visual": ["HIGH"]
+			},
+			{
+				"id": "M09",
+				"target": "movie_standard",
+				"visual": ["MEDIUM"],
+				"audience": ["NORMAL", "HIGH", "EXCEPTIONAL"]
+			},
+			{
+				"id": "M10",
+				"target": "movie_standard",
+				"visual": ["LOW"],
+				"audience": ["HIGH", "EXCEPTIONAL"]
+			},
+			{
+				"id": "M11",
+				"target": "movie_standard",
+				"visual": ["LOW"],
+				"relevance": ["NEW", "UPCOMING"]
+			},
+			{
+				"id": "M12",
+				"target": "movie_standard",
+				"visual": ["UNKNOWN"]
+			},
+			{
+				"id": "M13",
+				"target": "movie_standard",
+				"audience": ["UNKNOWN"]
+			},
+			{
+				"id": "M14",
+				"target": "movie_standard",
+				"relevance": ["UNKNOWN"]
+			},
+			{
+				"id": "M15",
+				"target": "movie_compact"
+			}
+		],
+		"tv": [
+			{
+				"id": "T02",
+				"target": "tv_compact",
+				"visual": ["LOW"]
+			},
+			{
+				"id": "T03",
+				"target": "tv_cinematic",
+				"visual": ["HIGH"],
+				"audience": ["EXCEPTIONAL"],
+				"hours": 60
+			},
+			{
+				"id": "T04",
+				"target": "tv_cinematic",
+				"visual": ["HIGH"],
+				"audience": ["HIGH"],
+				"hours": 40
+			},
+			{
+				"id": "T05",
+				"target": "tv_cinematic",
+				"visual": ["HIGH"],
+				"relevance": ["NEW", "ACTIVE", "UPCOMING"],
+				"hours": 40
+			},
+			{
+				"id": "T06",
+				"target": "tv_cinematic",
+				"visual": ["HIGH"],
+				"audience": ["NORMAL", "HIGH", "EXCEPTIONAL"],
+				"hours": 15
+			},
+			{
+				"id": "T07",
+				"target": "tv_standard",
+				"visual": ["HIGH"]
+			},
+			{
+				"id": "T08",
+				"target": "tv_standard",
+				"visual": ["MEDIUM"],
+				"audience": ["NORMAL", "HIGH", "EXCEPTIONAL"]
+			},
+			{
+				"id": "T09",
+				"target": "tv_standard",
+				"visual": ["MEDIUM"],
+				"relevance": ["NEW", "ACTIVE", "UPCOMING"]
+			},
+			{
+				"id": "T10",
+				"target": "tv_standard",
+				"visual": ["UNKNOWN"]
+			},
+			{
+				"id": "T11",
+				"target": "tv_standard",
+				"audience": ["UNKNOWN"]
+			},
+			{
+				"id": "T12",
+				"target": "tv_standard",
+				"relevance": ["UNKNOWN"]
+			},
+			{
+				"id": "T13",
+				"target": "tv_compact"
+			}
+		]
+	},
+	"newDays": 365,
+	"activeDays": 365,
+	"upcomingDays": 180,
+	"maxTVHours": 60,
+	"maxTVGB": 180,
+	"maxMovieGB": 20,
+	"upgradeDays": 7,
+	"downgradeDays": 30,
+	"ratingHysteresis": 0.2,
+	"voteHysteresis": 0.1,
+	"evaluationHours": 24,
+	"cacheDays": {
+		"genres": 30,
+		"keywords": 30,
+		"newRatings": 1,
+		"establishedRatings": 7,
+		"activeTV": 1,
+		"endedTV": 30,
+		"newRelease": 1,
+		"establishedRelease": 90
+	}
+}
