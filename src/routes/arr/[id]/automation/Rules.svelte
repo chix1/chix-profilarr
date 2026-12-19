@@ -5,23 +5,40 @@
 	import NativeChoice from '$ui/form/NativeChoice.svelte';
 	import RuleGroup from './RuleGroup.svelte';
 	import Button from '$ui/button/Button.svelte';
-	import { blankGroup } from '$shared/chix/rules';
+	import { blankGroup, type Rule } from '$shared/chix/rules';
 	import type { Settings, Secrets } from '$shared/chix/settings';
+	import { tierKeys, type Kind } from '$shared/chix/classification';
 	export let config: Settings;
 	export let keys: Secrets;
 	export let profiles: { id: number; name: string }[];
 	export let hasTMDB: boolean;
 	export let hasTautulli: boolean;
+	export let kind: Kind;
+	$: tiers = tierKeys.filter((k) => k.startsWith(kind === 'movie' ? 'movie_' : 'tv_'));
+	const profileName = (id: number) => profiles.find((p) => p.id === id)?.name;
+	const targetOf = (r: Rule) => (r.tier ? 'tier:' + r.tier : String(r.target));
+	function retarget(r: Rule, value: string) {
+		if (value.startsWith('tier:')) {
+			r.tier = value.slice(5) as Rule['tier'];
+			r.target = 0;
+		} else {
+			r.tier = undefined;
+			r.target = Number(value);
+		}
+		config = config;
+	}
+	// New rules go first with the highest priority so they are not shadowed by a catch-all.
 	function add() {
 		config.rules = [
-			...config.rules,
 			{
-				name: 'Rule ' + (config.rules.length + 1),
+				name: 'Rule ' + (config.rules.filter((r) => !r.baseline).length + 1),
 				target: profiles[0]?.id ?? 0,
-				priority: config.rules.length + 1,
+				tier: profiles.length ? undefined : tiers[0],
+				priority: Math.max(0, ...config.rules.map((r) => r.priority)) + 10,
 				when: blankGroup(),
 				enabled: true
-			}
+			},
+			...config.rules
 		];
 	}
 </script>
@@ -31,15 +48,12 @@
 		<div>
 			<h2>Dynamic Profiles</h2>
 			<p>
-				Highest priority wins. Ties follow the order below. An unknown result holds the current
+				Highest priority wins. Manual profile locks come first. An unknown result holds the current
 				profile.
 			</p>
 		</div>
-		<Button text="Add rule" on:click={add} variant="primary" disabled={!profiles.length} />
+		<Button text="Add rule" on:click={add} variant="primary" />
 	</div>
-	{#if !profiles.length}<p>
-			Connect an instance and sync at least one quality profile to begin.
-		</p>{/if}
 	{#each config.rules as rule, i}
 		<div class="mt-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
 			<div class="flex flex-wrap items-end gap-3">
@@ -51,9 +65,22 @@
 						bind:value={rule.priority}
 					/>
 				</div>
-				<NativeChoice label="Target profile" bind:value={rule.target}
-					>{#each profiles as p}<option value={p.id}>{p.name}</option>{/each}</NativeChoice
+				<NativeChoice
+					label="Target"
+					value={targetOf(rule)}
+					on:change={(e) => retarget(rule, (e.currentTarget as HTMLSelectElement).value)}
 				>
+					<optgroup label="Baseline tiers">
+						{#each tiers as k}<option value={'tier:' + k}>
+								{config.classification.tiers[k].name} · {profileName(
+									config.classification.tiers[k].profile
+								) ?? 'unmapped'}
+							</option>{/each}
+					</optgroup>
+					<optgroup label="Quality profiles">
+						{#each profiles as p}<option value={String(p.id)}>{p.name}</option>{/each}
+					</optgroup>
+				</NativeChoice>
 				<Button
 					text="Remove rule"
 					variant="ghost"
@@ -72,11 +99,11 @@
 		</div>
 	{/each}
 	<div class="mt-4 flex flex-wrap items-center gap-4">
-		<NativeChoice label="Unmatched titles" bind:value={config.fallback}
-			><option value={0}>Leave unchanged</option>{#each profiles as p}<option value={p.id}
-					>{p.name}</option
-				>{/each}</NativeChoice
-		>
+		<NativeChoice label="Unmatched titles" bind:value={config.fallback}>
+			<option value={0}>Leave unchanged</option>{#each profiles as p}<option value={p.id}>
+					{p.name}
+				</option>{/each}
+		</NativeChoice>
 		<p>Separate list values with commas. Sizes use decimal GB.</p>
 	</div>
 </section>
@@ -144,47 +171,46 @@
 	</p>
 </section>
 <section>
-	<details>
-		<summary>Optional metadata providers</summary>
-		<div class="options">
-			<Toggle
-				bind:checked={config.tmdb}
-				label="Include TMDB credits, keywords and production details"
+	<h2>Metadata</h2>
+	<div class="options">
+		<Toggle
+			bind:checked={config.tmdb}
+			label="Fetch TMDB genres, keywords, release dates, episodes and credits"
+		/>
+	</div>
+	<div class="gridform">
+		<FormInput
+			label="TMDB read token"
+			name="keys-tmdb"
+			type="password"
+			autocomplete="new-password"
+			placeholder={hasTMDB ? 'Stored' : 'Use Profilarr token'}
+			bind:value={keys.tmdb}
+		/>
+		<FormInput
+			label="Tautulli URL"
+			name="config-tautulliUrl"
+			type="url"
+			bind:value={config.tautulliUrl}
+		/>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Tautulli section ID</span><NumberInput
+				name="config-tautulliSection"
+				bind:value={config.tautulliSection}
 			/>
 		</div>
-		<div class="gridform">
-			<FormInput
-				label="TMDB read token"
-				name="keys-tmdb"
-				type="password"
-				autocomplete="new-password"
-				placeholder={hasTMDB ? 'Stored' : 'Use Profilarr token'}
-				bind:value={keys.tmdb}
-			/>
-			<FormInput
-				label="Tautulli URL"
-				name="config-tautulliUrl"
-				type="url"
-				bind:value={config.tautulliUrl}
-			/>
-			<div class="min-w-0">
-				<span class="mb-2 block font-medium">Tautulli section ID</span><NumberInput
-					name="config-tautulliSection"
-					bind:value={config.tautulliSection}
-				/>
-			</div>
-			<FormInput
-				label="Tautulli API key"
-				name="keys-tautulli"
-				type="password"
-				autocomplete="new-password"
-				placeholder={hasTautulli ? 'Stored' : 'Optional'}
-				bind:value={keys.tautulli}
-			/>
-		</div>
-		<p>
-			Save before refreshing. Tautulli matches unique titles and years in the selected Plex section.
-			This product uses the TMDB API but is not endorsed or certified by TMDB.
-		</p>
-	</details>
+		<FormInput
+			label="Tautulli API key"
+			name="keys-tautulli"
+			type="password"
+			autocomplete="new-password"
+			placeholder={hasTautulli ? 'Stored' : 'Optional'}
+			bind:value={keys.tautulli}
+		/>
+	</div>
+	<p>
+		Arr metadata is used first. TMDB fills the gaps in small background batches and is cached. Save
+		before refreshing. Tautulli matches unique titles and years in the selected Plex section. This
+		product uses the TMDB API but is not endorsed or certified by TMDB.
+	</p>
 </section>

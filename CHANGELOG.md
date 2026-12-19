@@ -1,17 +1,21 @@
 # Chix-Profilarr changelog
 
-## Adaptive Quality v1 · 2026-12-19
+## Adaptive Quality v1 in Dynamic Profiles · 2026-12-19
 
-- Added the editable Chix – Adaptive Quality v1 baseline with seven logical
-  movie/TV tiers, profile-ID mappings, deterministic classification and storage estimates.
-- Added genre combinations, verified keyword IDs, source-specific audience thresholds,
-  Swedish vote adjustments, release windows, TV runtime budgets and optional verified awards.
-- Added persistent confirmation periods, rating/vote hysteresis, manual visual overrides,
-  profile locks, metadata-loss holds and detection of external profile changes.
-- Added cached, resumable TMDb enrichment and a mobile-compatible baseline editor,
-  import/export, configuration copies and explainable library previews.
-- All baseline automation defaults off. No CF scores, profile definitions or media files
-  are changed by baseline setup or preview. See [the baseline guide](docs/chix/ADAPTIVE.md).
+- The Chix – Adaptive Quality v1 baseline is now a set of ordinary, editable Dynamic Profiles
+  rules (M02–M15, T02–T13) instead of a separate page and JSON editor.
+- Added classification fields to the rule builder: Visual Class, Audience Class, Relevance,
+  Storage Class, rating source, total runtime, estimated Cinematic size, Cinematic budget and
+  verified visual awards.
+- Rules can target logical tiers mapped to Quality Profile IDs per instance.
+- Added editors for tiers, genres, keywords, audience thresholds, regional adjustments,
+  awards, relevance windows, budgets, confirmation periods, hysteresis and caches.
+- Added use, duplicate, reset, export and import of the baseline.
+- Preview shows classification, estimated storage, upgrade and downgrade counts, confirmation
+  state and a per-title explanation, with Visual Class overrides and profile locks.
+- One TMDB loader now serves both rule metadata and classification. Settings saves keep TMDB
+  metadata. Earlier adaptive mappings, overrides, locks and keyword IDs are migrated.
+- Automation stays off by default. See [the baseline guide](docs/chix/ADAPTIVE.md).
 
 ## Unreleased · 2026-12-18
 

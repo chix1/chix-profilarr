@@ -24,9 +24,13 @@ page.on('dialog', (d) => d.accept());
 page.on('pageerror', (e) => console.error(e.message));
 try {
 	await page.goto(origin + '/arr/1/automation');
+	// A fresh instance starts with the editable baseline rules.
+	await page.getByRole('heading', { name: 'Chix – Adaptive Quality v1', exact: true }).waitFor();
+	assert.equal(await page.getByLabel('Rule name').count(), 14);
+	assert.ok(await button('Use baseline').isDisabled());
 	await button('Add rule').click();
-	await page.getByLabel('Target profile').selectOption({ label: 'Economy' });
-	await page.getByLabel('Value', { exact: true }).fill('Drama');
+	await page.getByLabel('Target', { exact: true }).first().selectOption({ label: 'Economy' });
+	await page.getByLabel('Value', { exact: true }).first().fill('Drama');
 	await page.getByRole('switch', { name: /Enable profile and replacement actions/ }).click();
 	await button('Save settings').click();
 	await page.getByText('Settings saved', { exact: true }).waitFor();
@@ -69,29 +73,35 @@ try {
 	console.log(
 		'Verified rules, preview, candidate inspection, one approved edit, backup and storage views, and mobile activity.'
 	);
-	await page.goto(origin + '/arr/1/automation/adaptive');
-	await page.getByRole('heading', { name: 'Chix – Adaptive Quality v1', exact: true }).waitFor();
-	await button('Preview changes').click();
-	await page
-		.getByText('Preview complete. No changes written to Radarr or Sonarr.', { exact: true })
-		.waitFor();
-	await button('Paper Moon Fixture').click();
-	await page.getByText('Decision trace and metadata sources', { exact: true }).click();
-	await page.getByRole('heading', { name: 'Paper Moon Fixture', exact: true }).waitFor();
-	assert.equal(
-		await page
-			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
-			.getAttribute('aria-checked'),
-		'false'
-	);
+	await page.setViewportSize({ width: 1500, height: 1000 });
+	await button('Dynamic Profiles').click();
+	await button('Tiers').click();
+	await page.getByRole('heading', { name: 'Tiers', exact: true }).waitFor();
+	await page.getByLabel('Quality Profile').first().selectOption({ label: 'Economy' });
+	await button('Visual Class').click();
+	await page.getByText(/0 of 148 verified/).waitFor();
+	await button('Audience Class').click();
+	await page.getByRole('heading', { name: 'Regional vote adjustment', exact: true }).waitFor();
+	await button('Timing & stability').click();
+	await page.getByRole('switch', { name: /Require stable recommendations/ }).waitFor();
+	await button('Save settings').click();
+	await page.getByText('Settings saved', { exact: true }).waitFor();
 	await page.reload();
+	await button('Tiers').click();
 	assert.equal(
-		await page
-			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
-			.getAttribute('aria-checked'),
-		'false'
+		await page.getByLabel('Quality Profile').first().locator('option:checked').textContent(),
+		'Economy'
 	);
-	console.log('Verified adaptive baseline preview, explanation, mobile UI and disabled defaults.');
+	await button('Preview changes').click();
+	await page.getByText(/nothing written to Arr/).waitFor();
+	await page.getByText('Estimated target', { exact: false }).first().waitFor();
+	await button('Why this profile').click();
+	await page.getByRole('heading', { name: 'Rules in order', exact: true }).waitFor();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByRole('heading', { name: /^Visual Class · / }).waitFor();
+	console.log(
+		'Verified baseline rules, tier mapping, classification editors, preview and explanation.'
+	);
 } catch (e) {
 	console.error((await page.locator('body').innerText()).slice(-1800));
 	throw e;

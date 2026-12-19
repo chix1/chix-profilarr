@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { evaluate, decide, type Group } from '$shared/chix/rules.ts';
 import { validate } from '$shared/chix/settings.ts';
-import { enrichTmdb } from '$lib/server/chix/providers.ts';
+import { enrichTmdb } from '$lib/server/chix/metadata.ts';
+import { classificationDefaults } from '$shared/chix/classification.ts';
 import { preview, assign } from '$lib/server/chix/profiles.ts';
 import { type Arr } from '$lib/server/chix/library.ts';
 import { temp, instance, profile, movie, s } from './fixture.ts';
@@ -110,12 +111,13 @@ Deno.test(
 					external: 'tmdb:' + (i + 1)
 				}));
 			const calls: number[] = [];
+			const c = classificationDefaults();
 			const load = async (t: { id: number }) => {
 				calls.push(t.id);
-				return { cast: ['Example'], title: 'Ignore' };
+				return { facts: { cast: ['Example'], title: 'Ignore' }, meta: {} };
 			};
 			const first = items();
-			await enrichTmdb(1, first, 30, load);
+			await enrichTmdb(1, first, c, load);
 			assertEquals(calls.length, 50);
 			assertEquals(first[0].source.cast, 'TMDB');
 			assertEquals(first[0].facts.title, movie.title);
@@ -123,10 +125,10 @@ Deno.test(
 			db.execute('UPDATE chix_cache SET time=0');
 			db.close();
 			await db.initialize();
-			await enrichTmdb(1, items(), 30, load);
+			await enrichTmdb(1, items(), c, load);
 			assertEquals(calls[50], 51);
 			const third = items();
-			await enrichTmdb(1, third, 30, load);
+			await enrichTmdb(1, third, c, load);
 			assertEquals(calls[100], 101);
 			assertEquals(new Set(calls).size, 105);
 			assertEquals(third[60].facts.cast, ['Example']);
@@ -135,8 +137,8 @@ Deno.test(
 				failures++;
 				throw new Error('unavailable');
 			};
-			await enrichTmdb(2, items(), 30, unavailable);
-			await enrichTmdb(2, items(), 30, unavailable);
+			await enrichTmdb(2, items(), c, unavailable);
+			await enrichTmdb(2, items(), c, unavailable);
 			assertEquals(failures, 1);
 		})
 );

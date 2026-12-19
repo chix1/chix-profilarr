@@ -8,6 +8,8 @@
 		types,
 		fieldSpec,
 		kind,
+		choices,
+		classificationFields,
 		type Group,
 		type Field,
 		type Condition
@@ -34,9 +36,9 @@
 >
 	<div class="flex flex-wrap items-center gap-2">
 		<NativeChoice hideLabel label="Logical operator" bind:value={group.join}>
-			<option value="AND">AND · all</option><option value="OR">OR · any</option><option value="NOT"
-				>NOT · invert all</option
-			>
+			<option value="AND">AND · all</option><option value="OR">OR · any</option><option value="NOT">
+				NOT · invert all
+			</option>
 		</NativeChoice>
 		<Button
 			text="+ Condition"
@@ -63,21 +65,27 @@
 					value={child.field}
 					on:change={(e) => change(i, (e.currentTarget as HTMLSelectElement).value as Field)}
 				>
+					<optgroup label="classification">
+						{#each classificationFields as f}<option value={f}>{fieldSpec(f).label}</option>{/each}
+					</optgroup>
 					{#each Object.entries(types) as [label, fields]}
-						<optgroup {label}
-							>{#each fields as f}<option value={f}>{fieldSpec(f).label}</option>{/each}</optgroup
-						>
+						<optgroup {label}>
+							{#each fields.filter((f) => !classificationFields.includes(f)) as f}<option value={f}>
+									{fieldSpec(f).label}
+								</option>{/each}
+						</optgroup>
 					{/each}
 				</NativeChoice>
 				<NativeChoice hideLabel label="Comparison" bind:value={child.op}>
-					{#each fieldSpec(child.field).operators as op}<option value={op.id}>{op.label}</option
-						>{/each}
+					{#each fieldSpec(child.field).operators as op}<option value={op.id}>
+							{op.label}
+						</option>{/each}
 				</NativeChoice>
 				{#if !child.op.startsWith('is ')}
 					{#if kind(child.field) === 'boolean'}
-						<NativeChoice hideLabel label="Value" bind:value={child.value}
-							><option value="true">True</option><option value="false">False</option></NativeChoice
-						>
+						<NativeChoice hideLabel label="Value" bind:value={child.value}>
+							<option value="true">True</option><option value="false">False</option>
+						</NativeChoice>
 					{:else}
 						{@const type =
 							child.op === 'within last' || kind(child.field) === 'number'
@@ -91,7 +99,8 @@
 							hideLabel
 							{type}
 							value={child.value}
-							placeholder={kind(child.field) === 'list' ? 'Comedy, Drama' : 'Value'}
+							placeholder={choices[child.field]?.join(', ') ??
+								(kind(child.field) === 'list' ? 'Comedy, Drama' : 'Value')}
 							on:input={(e) => value(i, 'value', e.detail)}
 						/>
 						{#if child.op === 'between'}
@@ -105,11 +114,13 @@
 								on:input={(e) => value(i, 'to', e.detail)}
 							/>
 						{:else if child.op === 'within last'}
-							<NativeChoice hideLabel label="Period" bind:value={child.unit}
-								><option value="days">Days</option><option value="months">Months</option><option
-									value="years">Years</option
-								></NativeChoice
-							>
+							<NativeChoice hideLabel label="Period" bind:value={child.unit}>
+								<option value="days">Days</option><option value="months">Months</option><option
+									value="years"
+								>
+									Years
+								</option>
+							</NativeChoice>
 						{/if}
 					{/if}
 				{/if}

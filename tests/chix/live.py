@@ -194,7 +194,13 @@ def exercise(name, fixture):
                    dict(action=action, revision=revision, confirmed=True, **kwargs))
 
     config = control('status')['panel']['config']
-    config.update(enabled=True, fallback=target, bazarrUrl=service('bazarr'), sync=False)
+    local = os.environ.get('CHIX_IMAGE') == 'chix-profilarr:local'
+    seeded = config['rules']
+    if local:
+        assert [r['baseline'] for r in seeded][:2] == (['M02', 'M03'] if name == 'radarr' else ['T02', 'T03'])
+        assert not config['enabled'] and not config['scheduled'] and not config['autoReplace']
+    # The profile path below uses a plain fallback; the baseline is exercised afterwards.
+    config.update(enabled=True, fallback=target, bazarrUrl=service('bazarr'), sync=False, rules=[])
     revision = control('save', config=config, keys={'bazarr': keys['bazarr']})['panel']['revision']
     control('bazarr')
     row, = control('preview', fresh=True)['rows']
@@ -233,18 +239,21 @@ def exercise(name, fixture):
     assert not any(e['kind'] == 'sync' and e['status'] in ['retry','review'] for e in panel['events'])
     assert api(name, '/queue')['totalRecords'] == 0
     print(name, 'verified Swedish backup, restore, Bazarr rescan and empty queue')
-    if os.environ.get('CHIX_IMAGE') == 'chix-profilarr:local':
-        saved = control('adaptive-status')['saved']
-        adaptive = saved['config']
-        assert not adaptive['enabled'] and not adaptive['automatic']
-        preview = control('adaptive-preview', adaptive=adaptive, fresh=True)
-        result, = preview['rows']
-        assert result['metadata']['kind'] == ('movie' if name == 'radarr' else 'tv')
-        assert result['currentGB'] == restored['facts']['sizeGB']
-        assert result['trace'] and result['blocked'] == 'Baseline disabled'
+    if local:
+        config = control('status')['panel']['config']
+        config['rules'] = seeded
+        tier = 'movie_standard' if name == 'radarr' else 'tv_standard'
+        config['classification']['tiers'][tier]['profile'] = target
+        revision = control('save', config=config)['panel']['revision']
+        result = control('preview', fresh=True)
+        row, = result['rows']
+        assert row['visual'] and row['audience'] and row['relevance'] and row['rule']
+        assert result['summary']['total'] == 1
+        detail = control('explain', item=item)['detail']
+        assert detail['trace'] and detail['reasons']['visual']
         assert live() == current
         assert api(name, '/queue')['totalRecords'] == 0
-        print(name, 'verified adaptive classification preview without profile or download writes')
+        print(name, 'verified baseline rules, classification and explanation without profile or download writes', row['rule'], row['visual'], row['audience'])
 
 
 try:
