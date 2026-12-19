@@ -13,7 +13,7 @@ This baseline assigns existing Quality Profiles. It does not create profiles, ch
 5. Preview again. Use **Refresh and re-evaluate next batch** to force a bounded metadata refresh. Scheduled evaluation is daily, with incremental pending batches continuing every minute. A selected title can be refreshed separately.
 6. Review explanations, budgets and pending changes. To apply manually, use the existing Automation preview and **Apply selected**. Automatic application requires both the baseline checkbox and the existing instance automation switch. Both remain disabled on installation. Existing instance run/day limits, exclusions, pause, subtitle protection and profile-write checks still apply.
 
-The baseline replaces legacy rule selection only when enabled. Enabling it does not bypass confirmation periods for an existing library. Unknown current tiers use the conservative downgrade delay. New titles added after activation, with no files and adequate metadata, may receive an immediate initial assignment.
+The baseline replaces legacy rule selection only when enabled. Enabling it does not bypass confirmation periods for an existing library. Unknown current tiers use the conservative downgrade delay. New titles added after activation with adequate metadata may receive an immediate initial assignment.
 
 ## Editable configuration
 

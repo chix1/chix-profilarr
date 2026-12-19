@@ -175,44 +175,46 @@
 	</p>
 	<h2>Quality Profile mappings and storage budgets</h2>
 	<p>Run a preview to load the existing profiles. Mappings use IDs and survive profile renames.</p>
-	<table>
-		<thead
-			><tr
-				><th>Logical profile</th><th>Existing profile</th><th>Min GB/h</th><th>Target GB/h</th><th
-					>Max GB/h</th
-				></tr
-			></thead
-		><tbody>
-			{#each relevant as key}<tr
-					><td>{config.profiles[key].name}</td><td
-						><select
-							aria-label={`Mapping for ${key}`}
-							value={config.mappings[key] ?? 0}
-							on:change={(e) => {
-								const n = Number(e.currentTarget.value);
-								if (n) config.mappings[key] = n;
-								else delete config.mappings[key];
-								syncEditor();
-							}}
-							><option value={0}>Unmapped</option
-							>{#if config.mappings[key] && !profiles.some((p) => p.id === config.mappings[key])}<option
-									value={config.mappings[key]}>#{config.mappings[key]} (not loaded)</option
-								>{/if}{#each profiles as p}<option value={p.id}>{p.name} (#{p.id})</option
-								>{/each}</select
-						></td
-					>{#each ['min', 'target', 'max'] as field}<td
-							><input
-								aria-label={`${key} ${field} GB per hour`}
-								type="number"
-								min="0.1"
-								step="0.1"
-								bind:value={config.profiles[key][field as 'min' | 'target' | 'max']}
-								on:change={syncEditor}
-							/></td
-						>{/each}</tr
-				>{/each}
-		</tbody>
-	</table>
+	<div class="table">
+		<table>
+			<thead
+				><tr
+					><th>Logical profile</th><th>Existing profile</th><th>Min GB/h</th><th>Target GB/h</th><th
+						>Max GB/h</th
+					></tr
+				></thead
+			><tbody>
+				{#each relevant as key}<tr
+						><td>{config.profiles[key].name}</td><td
+							><select
+								aria-label={`Mapping for ${key}`}
+								value={config.mappings[key] ?? 0}
+								on:change={(e) => {
+									const n = Number(e.currentTarget.value);
+									if (n) config.mappings[key] = n;
+									else delete config.mappings[key];
+									syncEditor();
+								}}
+								><option value={0}>Unmapped</option
+								>{#if config.mappings[key] && !profiles.some((p) => p.id === config.mappings[key])}<option
+										value={config.mappings[key]}>#{config.mappings[key]} (not loaded)</option
+									>{/if}{#each profiles as p}<option value={p.id}>{p.name} (#{p.id})</option
+									>{/each}</select
+							></td
+						>{#each ['min', 'target', 'max'] as field}<td
+								><input
+									aria-label={`${key} ${field} GB per hour`}
+									type="number"
+									min="0.1"
+									step="0.1"
+									bind:value={config.profiles[key][field as 'min' | 'target' | 'max']}
+									on:change={syncEditor}
+								/></td
+							>{/each}</tr
+					>{/each}
+			</tbody>
+		</table>
+	</div>
 	<details>
 		<summary>Edit rules and all baseline settings</summary>
 		<p>
@@ -352,8 +354,19 @@
 <style>
 	.adaptive {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 		gap: 1rem;
 		padding: 1.5rem;
+		max-width: 100%;
+	}
+	.adaptive > :global(*) {
+		min-width: 0;
+	}
+	.actions > :global(*) {
+		max-width: 100%;
+	}
+	input[type='file'] {
 		max-width: 100%;
 	}
 	h1 {
@@ -408,6 +421,8 @@
 		font-family: monospace;
 	}
 	.table {
+		min-width: 0;
+		max-width: 100%;
 		overflow: auto;
 	}
 	pre {
