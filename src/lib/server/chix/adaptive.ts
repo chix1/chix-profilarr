@@ -1,6 +1,8 @@
 import { baseline, validateAdaptive } from '$shared/chix/adaptive-config.ts';
 import {
 	evaluate,
+	validRating,
+	runtime,
 	stabilize,
 	type Config,
 	type Confirmation,
@@ -56,15 +58,14 @@ export function adaptivePreview(
 		if (
 			previous &&
 			((!m.genres?.length && previous.genres?.length) ||
-				(!m.imdb && previous.imdb) ||
+				(!validRating(m.imdb) && validRating(previous.imdb)) ||
+				(runtime(previous) != null && runtime(m) == null) ||
 				(!m.imdb && !m.tmdb && (previous.imdb || previous.tmdb)))
 		)
 			m.error = 'Previously available metadata is missing';
 		const d = evaluate(m, c, identity, now, old?.audience);
-		const existing =
-			t.files.length > 0 ||
-			!t.facts.added ||
-			Date.parse(String(t.facts.added)) <= state(id, 'adaptive:activation', now);
+		const added = Date.parse(String(t.facts.added ?? ''));
+		const existing = !Number.isFinite(added) || added <= state(id, 'adaptive:activation', now);
 		const confirmation = stabilize(d, c, old, now, t.current, existing, saved.revision);
 		let blocked = confirmation.blocked;
 		if (s.locked.includes(t.id)) blocked = 'Manual profile lock';

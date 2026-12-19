@@ -87,6 +87,29 @@ Deno.test('Sonarr generic ratings are never assumed to be IMDb, empty keywords a
 	assertEquals(m.imdb, undefined);
 	assertEquals(m.tmdb, undefined);
 });
+
+Deno.test(
+	'a newly invalid IMDb vote count pauses instead of downgrading through another source',
+	() =>
+		temp(async () => {
+			const c = baseline();
+			c.enabled = true;
+			c.mappings.movie_standard = 2;
+			saveAdaptive(1, c, 0);
+			adaptivePreview(1, lib(), c, undefined, true);
+			const broken = lib();
+			broken.items[0].adaptive.imdb = { value: 7.5, votes: 0, scale: 10 };
+			broken.items[0].adaptive.tmdb = { value: 3, votes: 200, scale: 10 };
+			const row = adaptivePreview(
+				1,
+				broken,
+				c,
+				new Map([[movie.id, broken.items[0].adaptive]]),
+				true
+			)[0];
+			assertEquals(row.blocked, 'Insufficient metadata; confirmation paused');
+		})
+);
 Deno.test('adaptive locks persist across config edits and metadata loss holds profile', () =>
 	temp(async () => {
 		const c = baseline();

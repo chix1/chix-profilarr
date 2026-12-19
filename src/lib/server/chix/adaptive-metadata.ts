@@ -1,4 +1,10 @@
-import type { Metadata, Config, Episode, Rating } from '$shared/chix/adaptive.ts';
+import {
+	validRating,
+	type Metadata,
+	type Config,
+	type Episode,
+	type Rating
+} from '$shared/chix/adaptive.ts';
 import { baseline } from '$shared/chix/adaptive-config.ts';
 import type { Title } from './library.ts';
 import { cache, cached, state, put, settings, ensure } from './store.ts';
@@ -333,7 +339,8 @@ export async function adaptiveMetadata(
 			processed++;
 		} else if (hasToken && due) m.error = 'Metadata refresh pending';
 		if (t.warnings.length) m.error = t.warnings.join('; ');
-		if (stored?.imdb && !basic.imdb) m.error = 'Previously available IMDb metadata is missing';
+		if (validRating(stored?.imdb) && !validRating(basic.imdb))
+			m.error = 'Previously available IMDb metadata is missing';
 		out.set(t.id, m);
 	}
 	put(instance, 'adaptive:progress', {

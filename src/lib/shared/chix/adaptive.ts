@@ -118,7 +118,7 @@ const audienceRank: Record<Audience, number> = {
 	HIGH: 2,
 	EXCEPTIONAL: 3
 };
-const validRating = (r?: Rating): r is Rating =>
+export const validRating = (r?: Rating): r is Rating =>
 	!!r &&
 	r.scale === 10 &&
 	Number.isFinite(r.value) &&
