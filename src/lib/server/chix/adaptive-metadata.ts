@@ -208,17 +208,19 @@ async function load(
 		keywords: list(keywords.keywords ?? keywords.results)
 			.map((k) => number(k.id))
 			.filter((n): n is number => !!n),
-		language: string(details.original_language),
+		language: string(details.original_language) ?? m.language,
 		countries:
 			strings(details.origin_country) ??
 			list(details.production_countries)
 				.map((x) => string(x.iso_3166_1))
 				.filter((s): s is string => !!s),
-		tmdb: {
-			value: number(details.vote_average) ?? 0,
-			votes: number(details.vote_count) ?? 0,
-			scale: 10
-		},
+		tmdb: validRating(m.tmdb)
+			? m.tmdb
+			: {
+					value: number(details.vote_average) ?? 0,
+					votes: number(details.vote_count) ?? 0,
+					scale: 10
+				},
 		runtime: m.runtime ?? number(details.runtime),
 		status: string(details.status) ?? m.status,
 		source: { ...m.source, tmdb: 'TMDb verified identity' }
@@ -273,7 +275,10 @@ async function load(
 	// Successful but newly missing essential fields is not a downgrade signal.
 	if (
 		old &&
-		((!result.genres?.length && old.genres?.length) || (!result.tmdb?.votes && old.tmdb?.votes))
+		((!result.genres?.length && old.genres?.length) ||
+			(!result.tmdb?.votes && old.tmdb?.votes) ||
+			(!result.language && old.language) ||
+			(!result.countries?.length && old.countries?.length))
 	)
 		throw new Error('Metadata became incomplete');
 	cache(instance, key, result);

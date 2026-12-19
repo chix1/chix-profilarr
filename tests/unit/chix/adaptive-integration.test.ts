@@ -158,7 +158,6 @@ Deno.test('TMDb caches successful empty keywords and preserves cached metadata o
 					? { results: [] }
 					: {
 							genres: [{ id: 35, name: 'Comedy' }],
-							original_language: 'en',
 							release_date: '2000-01-01',
 							vote_average: 7.5,
 							vote_count: 1000,
@@ -171,8 +170,12 @@ Deno.test('TMDb caches successful empty keywords and preserves cached metadata o
 		try {
 			const items = lib().items;
 			items[0].adaptive.tmdbId = 20;
+			items[0].adaptive.language = 'sv';
+			items[0].adaptive.tmdb = { value: 8, votes: 5000, scale: 10 };
 			const first = (await adaptiveMetadata(1, items, baseline())).get(movie.id)!;
 			assertEquals(first.keywords, []);
+			assertEquals(first.language, 'sv');
+			assertEquals(first.tmdb, items[0].adaptive.tmdb);
 			assertEquals(first.error, undefined);
 			assertEquals(calls, 3);
 			await adaptiveMetadata(1, items, baseline());
