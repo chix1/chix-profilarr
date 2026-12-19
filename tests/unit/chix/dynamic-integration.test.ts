@@ -3,6 +3,7 @@ import { temp, movie, profile, instance, s } from './fixture.ts';
 import { fromArr, refreshTmdb, requestTmdb } from '$lib/server/chix/metadata.ts';
 import { db } from '$db/db.ts';
 import { runMigrations, loadMigrations } from '$db/migrations.ts';
+import { schema } from '$lib/server/chix/schema.ts';
 import { preview, assign, summary } from '$lib/server/chix/profiles.ts';
 import { cached, put, save, settings, state } from '$lib/server/chix/store.ts';
 import type { Arr, Library } from '$lib/server/chix/library.ts';
@@ -229,6 +230,7 @@ Deno.test('TMDB 429 persists the retry deadline and prevents an immediate retry'
 Deno.test('first load seeds the baseline once and carries over the earlier adaptive page', () =>
 	temp(async () => {
 		await runMigrations(loadMigrations());
+		db.exec(schema);
 		db.execute(
 			"INSERT INTO arr_instances(name,type,url,api_key) VALUES('Movies','radarr','http://test.invalid','fixture')"
 		);
