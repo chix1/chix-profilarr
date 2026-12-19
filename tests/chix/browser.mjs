@@ -77,7 +77,7 @@ try {
 	await button('Dynamic Profiles').click();
 	await button('Tiers').click();
 	await page.getByRole('heading', { name: 'Tiers', exact: true }).waitFor();
-	await page.getByLabel('Quality Profile').first().selectOption({ label: 'Economy' });
+	await page.getByLabel('Quality Profile', { exact: true }).first().selectOption({ label: 'Economy' });
 	await button('Visual Class').click();
 	await page.getByText(/0 of 148 verified/).waitFor();
 	await button('Audience Class').click();
@@ -89,7 +89,7 @@ try {
 	await page.reload();
 	await button('Tiers').click();
 	assert.equal(
-		await page.getByLabel('Quality Profile').first().locator('option:checked').textContent(),
+		await page.getByLabel('Quality Profile', { exact: true }).first().locator('option:checked').textContent(),
 		'Economy'
 	);
 	await button('Preview changes').click();
