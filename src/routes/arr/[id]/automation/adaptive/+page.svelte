@@ -132,7 +132,7 @@
 </script>
 
 <PageMeta title="Adaptive Quality" />
-<div class="adaptive">
+<div class="adaptive text-neutral-900 dark:text-neutral-100">
 	<a href={`/arr/${data.instance.id}/automation`}>← Automation</a>
 	<h1>Chix – Adaptive Quality v1</h1>
 	<p>
