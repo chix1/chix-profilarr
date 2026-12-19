@@ -201,6 +201,20 @@ Deno.test('confirmation persists, pauses on metadata errors and resets on change
 	const resumed = stabilize(d, c, paused.state, now + 50 * DAY, 1, true, 1);
 	assertEquals(resumed.blocked, 'Pending confirmation');
 	assertEquals(resumed.state.elapsed, 0);
+	const progress = stabilize(d, c, saved, now + 3 * DAY, 1, true, 1);
+	const interrupted = stabilize(
+		{ ...error, target: 'movie_compact' },
+		c,
+		progress.state,
+		now + 4 * DAY,
+		1,
+		true,
+		1
+	);
+	assertEquals(interrupted.state.target, d.target);
+	assertEquals(interrupted.state.elapsed, 3 * DAY);
+	const continued = stabilize(d, c, interrupted.state, now + 20 * DAY, 1, true, 1);
+	assertEquals(continued.state.elapsed, 3 * DAY);
 	const other = { ...d, target: 'movie_compact' as const, mapped: 1 };
 	assertEquals(stabilize(other, c, saved, now + 30 * DAY, 2, true, 1).state.elapsed, 0);
 	c.locks['tmdb:1'] = 'movie_compact';

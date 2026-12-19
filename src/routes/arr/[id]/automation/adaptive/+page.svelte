@@ -76,7 +76,8 @@
 				profiles = body.profiles;
 				page = 0;
 			}
-			if (body.progress) progress = JSON.stringify(body.progress);
+			if (body.progress)
+				progress = `${body.progress.refreshed ?? 0} titles refreshed in this batch · ${body.progress.pending ?? 0} pending of ${body.progress.total ?? 0}`;
 			notice =
 				body.notice ??
 				(action === 'preview'

@@ -158,14 +158,15 @@ export function runtime(m: Metadata) {
 	return minutes / 60;
 }
 const visualAward = (a: Award) =>
-	[
-		'Academy Award – Cinematography',
-		'Academy Award – Visual Effects',
-		'BAFTA – Cinematography',
-		'BAFTA – Special Visual Effects',
-		'Emmy – Cinematography',
-		'Emmy – Special Visual Effects'
-	].includes(a.category);
+	(a.kind === 'tv'
+		? ['Emmy – Cinematography', 'Emmy – Special Visual Effects']
+		: [
+				'Academy Award – Cinematography',
+				'Academy Award – Visual Effects',
+				'BAFTA – Cinematography',
+				'BAFTA – Special Visual Effects'
+			]
+	).includes(a.category);
 const audienceAward = (a: Award) =>
 	[
 		'Academy Award – Best Picture',
@@ -421,9 +422,12 @@ export function stabilize(
 		(d.audience === 'UNKNOWN' && old?.audience != null && old.audience.value !== 'UNKNOWN');
 	const external = old?.current != null && old.current !== current;
 	const same = old?.target === d.target && old.revision === revision;
-	const elapsed = same
-		? old.elapsed + (!old.paused && !incomplete ? Math.max(0, now - old.checked) : 0)
-		: 0;
+	const elapsed =
+		incomplete && old
+			? old.elapsed
+			: same
+				? old.elapsed + (!old.paused && !incomplete ? Math.max(0, now - old.checked) : 0)
+				: 0;
 	const currentKey = (Object.keys(c.mappings) as ProfileKey[]).find(
 		(k) => c.mappings[k] === current
 	);
@@ -433,14 +437,14 @@ export function stabilize(
 	const required = initial ? 0 : days * DAY;
 	const state: Confirmation = {
 		initial,
-		target: d.target,
+		target: incomplete && old ? old.target : d.target,
 		elapsed,
 		checked: now,
 		paused: incomplete,
 		applied: old?.applied,
 		current: old?.current ?? current,
 		audience: incomplete ? old?.audience : d.audienceState,
-		revision
+		revision: incomplete && old ? old.revision : revision
 	};
 	const blocked = d.locked
 		? 'Manual profile lock'
