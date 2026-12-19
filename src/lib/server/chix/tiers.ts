@@ -2,6 +2,7 @@
 // stable Arr profile ID once found. Never substitutes another profile.
 import { databaseInstancesQueries } from '$db/queries/databaseInstances.ts';
 import { arrSyncQueries } from '$db/queries/arrSync.ts';
+import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { save, settings } from './store.ts';
 import {
 	databases,
@@ -58,9 +59,17 @@ function lookup(c: Classification, key: TierKey, profiles: Profile[], src: Sourc
  */
 export function resolveTiers(instance: number, c: Classification, profiles: Profile[]) {
 	const src = sources(instance);
-	const status = {} as Record<TierKey, TierStatus>;
+	const status: Partial<Record<TierKey, TierStatus>> = {};
 	const resolved: Partial<Record<TierKey, number>> = {};
-	for (const key of tierKeys) {
+	// Only the tiers this instance serves: movie tiers for Radarr, TV tiers for Sonarr.
+	let type: string | undefined;
+	try {
+		type = arrInstancesQueries.getById(instance)?.type;
+	} catch {
+		type = undefined;
+	}
+	const prefix = type === 'sonarr' ? 'tv_' : type === 'radarr' ? 'movie_' : '';
+	for (const key of tierKeys.filter((k) => k.startsWith(prefix))) {
 		const id = c.tiers[key].profile;
 		const own = profiles.find((p) => p.id === id);
 		if (id > 0 && own) {

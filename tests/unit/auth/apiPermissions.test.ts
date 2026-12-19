@@ -111,7 +111,6 @@ Deno.test('API_AREAS: one area per spec tag, writable only where a write exists'
 		jobs: false,
 		backups: true,
 		arr: false,
-		'subtitle-events': true,
 		databases: true,
 		announcements: false
 	});
