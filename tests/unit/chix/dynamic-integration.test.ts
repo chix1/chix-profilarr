@@ -289,11 +289,11 @@ Deno.test(
 				{ id: 13, name: 'Movies 2160p' }
 			];
 			let { status } = resolveTiers(id, c, arr);
-			assert(status.movie_standard.label.startsWith('Missing database · Dictionarry'));
+			assert(status.movie_standard!.label.startsWith('Missing database · Dictionarry'));
 			const dictionarry = add('My profiles', 'https://github.com/Dictionarry-Hub/database.git');
 			({ status } = resolveTiers(id, c, arr));
 			assertEquals(
-				status.movie_standard.state,
+				status.movie_standard!.state,
 				'missing-profile',
 				'linked but not selected for sync'
 			);
@@ -311,15 +311,15 @@ Deno.test(
 			select(other, 'Movies 2160p');
 			const result = resolveTiers(id, c, arr);
 			assertEquals(result.resolved, { movie_standard: 11, movie_compact: 12 });
-			assertEquals(result.status.movie_cinematic.state, 'missing-database');
-			assertEquals(result.status.movie_premium.state, 'missing-profile');
+			assertEquals(result.status.movie_cinematic!.state, 'missing-database');
+			assertEquals(result.status.movie_premium!.state, 'missing-profile');
 			assert(persistTiers(id, arr));
 			const saved = settings(id).config.classification;
 			assertEquals(
 				[saved.tiers.movie_standard.profile, saved.tiers.movie_compact.profile],
 				[11, 12]
 			);
-			assertEquals(resolveTiers(id, saved, arr).status.movie_standard.state, 'mapped');
+			assertEquals(resolveTiers(id, saved, arr).status.movie_standard!.state, 'mapped');
 			assert(!persistTiers(id, arr), 'stable once stored');
 			// A user override wins over the default.
 			saved.tiers.movie_compact.profile = 11;
