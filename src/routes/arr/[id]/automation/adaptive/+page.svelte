@@ -4,6 +4,11 @@
 	import type { Config, ProfileKey, Visual } from '$shared/chix/adaptive';
 	import type { adaptivePreview, adaptiveSummary } from '$lib/server/chix/adaptive';
 	import PageMeta from '$ui/meta/PageMeta.svelte';
+	import Button from '$ui/button/Button.svelte';
+	import NativeChoice from '$ui/form/NativeChoice.svelte';
+	import FormInput from '$ui/form/FormInput.svelte';
+	import NumberInput from '$ui/form/NumberInput.svelte';
+	import Toggle from '$ui/toggle/Toggle.svelte';
 	export let data: PageData;
 	let config: Config = structuredClone(data.adaptive.config),
 		revision = data.adaptive.revision;
@@ -136,14 +141,15 @@
 		here.
 	</p>
 	<div class="actions">
-		<button disabled={busy} on:click={useBaseline}>Use baseline</button>
-		<button disabled={busy} on:click={() => call('duplicate')}>Duplicate baseline</button>
-		<button disabled={busy} on:click={() => call('reset')}>Reset to baseline</button>
-		<button on:click={download}>Export configuration</button>
-		<select
-			aria-label="Load saved baseline copy"
+		<Button disabled={busy} on:click={useBaseline}>Use baseline</Button>
+		<Button disabled={busy} on:click={() => call('duplicate')}>Duplicate baseline</Button>
+		<Button disabled={busy} on:click={() => call('reset')}>Reset to baseline</Button>
+		<Button on:click={download}>Export configuration</Button>
+		<NativeChoice
+			hideLabel
+			label="Load saved baseline copy"
 			on:change={(e) => {
-				const index = Number(e.currentTarget.value);
+				const index = Number((e.target as HTMLSelectElement).value);
 				if (index >= 0 && copies[index]) {
 					config = { ...structuredClone(copies[index].config), automatic: false };
 					syncEditor();
@@ -152,23 +158,23 @@
 			}}
 			><option value={-1}>Load saved baseline copy</option>{#each copies as copy, index}<option
 					value={index}>{copy.config.name} · revision {copy.revision}</option
-				>{/each}</select
+				>{/each}</NativeChoice
 		>
 		<label
-			>Import configuration <input
-				type="file"
-				accept="application/json,.json"
-				on:change={upload}
-			/></label
+			>Import configuration <!-- lint-disable-next-line no-raw-ui -- Browser file picker is required for importing a local JSON configuration. -->
+			<input type="file" accept="application/json,.json" on:change={upload} /></label
 		>
 	</div>
-	<label
-		><input type="checkbox" bind:checked={config.enabled} on:change={syncEditor} /> Enable baseline evaluations</label
-	>
-	<label
-		><input type="checkbox" bind:checked={config.automatic} on:change={syncEditor} /> Allow automatic
-		profile application after confirmation periods (also requires instance automation enabled)</label
-	>
+	<Toggle
+		label="Enable baseline evaluations"
+		bind:checked={config.enabled}
+		on:change={syncEditor}
+	/>
+	<Toggle
+		label="Allow automatic profile application after confirmation periods"
+		bind:checked={config.automatic}
+		on:change={syncEditor}
+	/>
 	<p>
 		Existing library titles wait for confirmation. Profile definitions and Custom Format scores are
 		never modified.
@@ -176,6 +182,7 @@
 	<h2>Quality Profile mappings and storage budgets</h2>
 	<p>Run a preview to load the existing profiles. Mappings use IDs and survive profile renames.</p>
 	<div class="table">
+		<!-- lint-disable-next-line no-raw-ui -- Editable budget cells and expandable decision rows require a semantic matrix rather than a sortable data grid. -->
 		<table>
 			<thead
 				><tr
@@ -186,11 +193,12 @@
 			><tbody>
 				{#each relevant as key}<tr
 						><td>{config.profiles[key].name}</td><td
-							><select
-								aria-label={`Mapping for ${key}`}
+							><NativeChoice
+								hideLabel
+								label={`Mapping for ${key}`}
 								value={config.mappings[key] ?? 0}
 								on:change={(e) => {
-									const n = Number(e.currentTarget.value);
+									const n = Number((e.target as HTMLSelectElement).value);
 									if (n) config.mappings[key] = n;
 									else delete config.mappings[key];
 									syncEditor();
@@ -199,17 +207,21 @@
 								>{#if config.mappings[key] && !profiles.some((p) => p.id === config.mappings[key])}<option
 										value={config.mappings[key]}>#{config.mappings[key]} (not loaded)</option
 									>{/if}{#each profiles as p}<option value={p.id}>{p.name} (#{p.id})</option
-									>{/each}</select
+									>{/each}</NativeChoice
 							></td
 						>{#each ['min', 'target', 'max'] as field}<td
-								><input
-									aria-label={`${key} ${field} GB per hour`}
-									type="number"
-									min="0.1"
-									step="0.1"
-									bind:value={config.profiles[key][field as 'min' | 'target' | 'max']}
-									on:change={syncEditor}
-								/></td
+								><label
+									><span class="sr-only">{key} {field} GB per hour</span><NumberInput
+										name={`${key}-${field}`}
+										min={0.1}
+										step={0.1}
+										value={config.profiles[key][field as 'min' | 'target' | 'max']}
+										on:change={(e) => {
+											config.profiles[key][field as 'min' | 'target' | 'max'] = e.detail ?? 0;
+											syncEditor();
+										}}
+									/></label
+								></td
 							>{/each}</tr
 					>{/each}
 			</tbody>
@@ -223,8 +235,8 @@
 			locks and confirmation periods. Unresolved keywords have no ID and remain inactive. Importing
 			always disables automation.
 		</p>
-		<textarea aria-label="Baseline configuration" rows="24" bind:value={editor}></textarea><button
-			on:click={readEditor}>Load edited configuration</button
+		<FormInput label="Baseline configuration" textarea mono rows={24} bind:value={editor} /><Button
+			on:click={readEditor}>Load edited configuration</Button
 		>
 	</details>
 	<p>
@@ -232,13 +244,13 @@
 			.length}. Verification requires your configured TMDb credential.
 	</p>
 	<div class="actions">
-		<button disabled={busy} on:click={() => call('catalog')}
-			>Verify next keyword batch and genre IDs</button
-		><button disabled={busy} on:click={() => call('save')}>Save settings</button><button
+		<Button disabled={busy} on:click={() => call('catalog')}
+			>Verify next keyword batch and genre IDs</Button
+		><Button disabled={busy} on:click={() => call('save')}>Save settings</Button><Button
 			disabled={busy}
-			on:click={() => call('preview')}>Preview changes</button
-		><button disabled={busy} on:click={() => call('preview', { fresh: true, force: true })}
-			>Refresh and re-evaluate next batch</button
+			on:click={() => call('preview')}>Preview changes</Button
+		><Button disabled={busy} on:click={() => call('preview', { fresh: true, force: true })}
+			>Refresh and re-evaluate next batch</Button
 		>
 	</div>
 	<p aria-live="polite">{busy ? 'Evaluating… ' + progress : notice}</p>
@@ -261,21 +273,24 @@
 				.join(' · ')}
 		</p>{/if}
 	<div class="actions">
-		<input
-			aria-label="Filter titles"
+		<FormInput
+			label="Filter titles"
+			hideLabel
 			placeholder="Filter titles"
 			bind:value={filter}
 			on:input={() => (page = 0)}
-		/><select
-			aria-label="Filter recommended profile"
+		/><NativeChoice
+			hideLabel
+			label="Filter recommended profile"
 			bind:value={profileFilter}
 			on:change={() => (page = 0)}
 			><option value="">All profiles</option>{#each relevant as k}<option value={k}
 					>{config.profiles[k].name}</option
-				>{/each}</select
+				>{/each}</NativeChoice
 		>
 	</div>
 	<div class="table">
+		<!-- lint-disable-next-line no-raw-ui -- Editable budget cells and expandable decision rows require a semantic matrix rather than a sortable data grid. -->
 		<table>
 			<thead
 				><tr
@@ -285,7 +300,7 @@
 				></thead
 			><tbody
 				>{#each visible as r}<tr
-						><td><button on:click={() => (detail = r)}>{r.title}</button></td><td>{r.visual}</td><td
+						><td><Button on:click={() => (detail = r)}>{r.title}</Button></td><td>{r.visual}</td><td
 							>{r.audience}</td
 						><td>{r.relevance}</td><td>{r.hours?.toFixed(1) ?? '?'} h</td><td
 							>{profiles.find((p) => p.id === r.current)?.name ?? r.current}</td
@@ -298,56 +313,55 @@
 			>
 		</table>
 	</div>
-	<button disabled={page === 0} on:click={() => page--}>Previous</button><span>
+	<Button disabled={page === 0} on:click={() => page--}>Previous</Button><span>
 		{page + 1}
-	</span><button disabled={(page + 1) * 50 >= filtered.length} on:click={() => page++}>Next</button>
+	</span><Button disabled={(page + 1) * 50 >= filtered.length} on:click={() => page++}>Next</Button>
 	{#if detail}<section>
 			<h2>{detail.title}</h2>
 			<p>{detail.reasons.join(' · ')}</p>
 			<p>Actual: {gb(detail.currentGB)}. Estimated target: {gb(detail.estimatedGB)}.</p>
-			<label
-				>Visual override <select
-					value={config.overrides[detail.external] ?? ''}
-					on:change={(e) => {
-						if (!detail) return;
-						const value = e.currentTarget.value;
-						if (value) config.overrides[detail.external] = value as Visual;
-						else delete config.overrides[detail.external];
-						syncEditor();
-					}}
-					><option value="">Automatic</option
-					>{#each ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'] as v}<option>{v}</option>{/each}</select
-				></label
-			><label
-				>Profile lock <select
-					value={config.locks[detail.external] ?? ''}
-					on:change={(e) => {
-						if (!detail) return;
-						const value = e.currentTarget.value;
-						if (value) config.locks[detail.external] = value as ProfileKey;
-						else delete config.locks[detail.external];
-						syncEditor();
-					}}
-					><option value="">Unlocked</option
-					>{#each relevant.filter((k) => config.mappings[k]) as k}<option value={k}
-							>{config.profiles[k].name}</option
-						>{/each}</select
-				></label
-			><button disabled={busy} on:click={() => call('preview', { item: detail?.id, force: true })}
-				>Re-evaluate this title</button
+			<NativeChoice
+				label="Visual override"
+				value={config.overrides[detail.external] ?? ''}
+				on:change={(e) => {
+					if (!detail) return;
+					const value = (e.target as HTMLSelectElement).value;
+					if (value) config.overrides[detail.external] = value as Visual;
+					else delete config.overrides[detail.external];
+					syncEditor();
+				}}
+				><option value="">Automatic</option>{#each ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'] as v}<option
+						>{v}</option
+					>{/each}</NativeChoice
+			><NativeChoice
+				label="Profile lock"
+				value={config.locks[detail.external] ?? ''}
+				on:change={(e) => {
+					if (!detail) return;
+					const value = (e.target as HTMLSelectElement).value;
+					if (value) config.locks[detail.external] = value as ProfileKey;
+					else delete config.locks[detail.external];
+					syncEditor();
+				}}
+				><option value="">Unlocked</option
+				>{#each relevant.filter((k) => config.mappings[k]) as k}<option value={k}
+						>{config.profiles[k].name}</option
+					>{/each}</NativeChoice
+			><Button disabled={busy} on:click={() => call('preview', { item: detail?.id, force: true })}
+				>Re-evaluate this title</Button
 			>
-			<button
+			<Button
 				disabled={busy || !config.locks[detail.external]}
 				on:click={() => {
 					if (confirm('Apply the saved locked profile to this title?'))
 						void call('apply-lock', { item: detail?.id, confirmed: true });
-				}}>Apply saved profile lock</button
+				}}>Apply saved profile lock</Button
 			>
 			<details>
 				<summary>Decision trace and metadata sources</summary>
 				<pre>{JSON.stringify({ trace: detail.trace, metadata: detail.metadata }, null, 2)}</pre>
 			</details>
-			<button on:click={() => (detail = undefined)}>Close details</button>
+			<Button on:click={() => (detail = undefined)}>Close details</Button>
 		</section>{/if}
 </div>
 
@@ -386,23 +400,6 @@
 		gap: 0.7rem;
 		flex-wrap: wrap;
 	}
-	button,
-	select,
-	input,
-	textarea {
-		border: 1px solid #7776;
-		border-radius: 0.35rem;
-		padding: 0.45rem;
-		background: transparent;
-		color: inherit;
-	}
-	button {
-		cursor: pointer;
-	}
-	button:disabled {
-		opacity: 0.4;
-		cursor: default;
-	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
@@ -412,13 +409,6 @@
 	td {
 		padding: 0.5rem;
 		border-bottom: 1px solid #7774;
-	}
-	td input {
-		width: 6rem;
-	}
-	textarea {
-		width: 100%;
-		font-family: monospace;
 	}
 	.table {
 		min-width: 0;

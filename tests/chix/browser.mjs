@@ -78,9 +78,19 @@ try {
 	await button('Paper Moon Fixture').click();
 	await page.getByText('Decision trace and metadata sources', { exact: true }).click();
 	await page.getByRole('heading', { name: 'Paper Moon Fixture', exact: true }).waitFor();
-	assert.equal(await page.getByLabel('Enable baseline evaluations').isChecked(), false);
+	assert.equal(
+		await page
+			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
+			.getAttribute('aria-checked'),
+		'false'
+	);
 	await page.reload();
-	assert.equal(await page.getByLabel('Enable baseline evaluations').isChecked(), false);
+	assert.equal(
+		await page
+			.getByRole('switch', { name: 'Enable baseline evaluations', exact: true })
+			.getAttribute('aria-checked'),
+		'false'
+	);
 	console.log('Verified adaptive baseline preview, explanation, mobile UI and disabled defaults.');
 } catch (e) {
 	console.error((await page.locator('body').innerText()).slice(-1800));
