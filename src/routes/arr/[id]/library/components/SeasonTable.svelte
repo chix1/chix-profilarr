@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatBytes } from '$shared/utils/bytes';
 	import ExpandableTable from '$ui/table/ExpandableTable.svelte';
 	import ProgressIndicator from '$ui/arr/ProgressIndicator.svelte';
 	import type { Column } from '$ui/table/types';
@@ -21,10 +22,7 @@
 
 	function formatSize(bytes: number): string {
 		if (!bytes) return '-';
-		const gb = bytes / (1024 * 1024 * 1024);
-		if (gb >= 1) return `${gb.toFixed(1)} GB`;
-		const mb = bytes / (1024 * 1024);
-		return `${mb.toFixed(0)} MB`;
+		return formatBytes(bytes);
 	}
 
 	function getSeasonLabel(seasonNumber: number): string {
@@ -82,9 +80,9 @@
 				mode="compact"
 			/>
 		{:else if column.key === 'sizeOnDisk'}
-			<span class="font-mono text-xs text-neutral-700 dark:text-neutral-300"
-				>{formatSize(row.sizeOnDisk)}</span
-			>
+			<span class="font-mono text-xs text-neutral-700 dark:text-neutral-300">
+				{formatSize(row.sizeOnDisk)}
+			</span>
 		{/if}
 	</svelte:fragment>
 

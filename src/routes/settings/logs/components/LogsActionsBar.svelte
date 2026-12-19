@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatBytes } from '$shared/utils/bytes';
 	import Download from '@lucide/svelte/icons/download';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -47,9 +48,7 @@
 	};
 
 	function formatFileSize(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+		return formatBytes(bytes);
 	}
 </script>
 

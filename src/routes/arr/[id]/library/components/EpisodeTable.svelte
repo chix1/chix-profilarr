@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatBytes } from '$shared/utils/bytes';
 	import ExpandableTable from '$ui/table/ExpandableTable.svelte';
 	import ProgressIndicator from '$ui/arr/ProgressIndicator.svelte';
 	import CustomFormatBadge from '$ui/arr/CustomFormatBadge.svelte';
@@ -10,10 +11,7 @@
 
 	function formatSize(bytes: number | undefined): string {
 		if (!bytes) return '-';
-		const gb = bytes / (1024 * 1024 * 1024);
-		if (gb >= 1) return `${gb.toFixed(1)} GB`;
-		const mb = bytes / (1024 * 1024);
-		return `${mb.toFixed(0)} MB`;
+		return formatBytes(bytes);
 	}
 
 	const columns: Column<SonarrEpisodeItem>[] = [
@@ -73,9 +71,9 @@
 	<svelte:fragment slot="expanded" let:row>
 		<div class="flex flex-col gap-2 px-4 py-2">
 			{#if row.fileName}
-				<code class="font-mono text-xs break-all text-neutral-600 dark:text-neutral-400"
-					>{row.fileName}</code
-				>
+				<code class="font-mono text-xs break-all text-neutral-600 dark:text-neutral-400">
+					{row.fileName}
+				</code>
 			{/if}
 
 			{#if row.scoreBreakdown.length > 0}

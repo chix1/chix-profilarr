@@ -1,7 +1,6 @@
 // Disposable service on the CI compose network. No media or external services.
 let current = 1,
-	edits = 0,
-	grabs = 0;
+	edits = 0;
 Deno.serve({ port: 7878 }, async (req) => {
 	const path = new URL(req.url).pathname.replace('/api/v3', '');
 	const movie = {
@@ -39,21 +38,18 @@ Deno.serve({ port: 7878 }, async (req) => {
 			return json([movie]);
 		case '/movie/10':
 			return json(movie);
-		case '/moviefile': {
-			const newer = await Deno.stat('/data/media/Imported.mkv').catch(() => null);
-			const original = await Deno.stat('/data/media/Movie.mkv').catch(() => null);
+		case '/moviefile':
 			return json([
 				{
-					id: newer ? 31 : 30,
+					id: 30,
 					movieId: 10,
-					size: newer?.size ?? original?.size ?? 28e9,
-					path: newer ? '/data/media/Imported.mkv' : '/data/media/Movie.mkv',
+					size: 28e9,
+					path: '/data/media/Movie.mkv',
 					quality,
 					customFormats: [],
 					customFormatScore: 0
 				}
 			]);
-		}
 		case '/movie/editor': {
 			const body = await req.json();
 			if (req.method !== 'PUT' || body.movieIds?.[0] !== 10)
@@ -62,32 +58,10 @@ Deno.serve({ port: 7878 }, async (req) => {
 			edits++;
 			return json([movie]);
 		}
-		case '/release': {
-			if (req.method === 'POST') {
-				grabs++;
-				return json({});
-			}
-			return json([
-				{
-					title: 'Approved HEVC fixture',
-					mappedMovieId: 10,
-					quality,
-					customFormatScore: 2500,
-					size: 12e9,
-					approved: true,
-					rejected: false,
-					temporarilyRejected: false,
-					downloadAllowed: true,
-					rejections: [],
-					indexerId: 2,
-					guid: 'test-release'
-				}
-			]);
-		}
 		case '/queue':
 			return json({ records: [], totalRecords: 0 });
 		case '/counts':
-			return json({ edits, grabs, current });
+			return json({ edits, current });
 		default:
 			return json([]);
 	}

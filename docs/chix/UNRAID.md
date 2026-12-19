@@ -1,9 +1,9 @@
 # Install Chix-Profilarr on Unraid
 
 Run **one container** using `ghcr.io/chix1/chix-profilarr:dev` on amd64 Unraid.
-This unofficial Profilarr v2.3.1 fork connects to your existing Radarr, Sonarr
-and optional Bazarr services. Dynamic Profiles, CF scoring, Storage Overview
-and Subtitle Protection work without the parser. The parser enables the
+This unofficial Profilarr v2.3.1 fork connects to your existing Radarr and Sonarr
+services. Dynamic Profiles, CF scoring and Storage Overview work without the
+parser. The parser enables the
 upstream Custom Format and quality profile testing tools.
 
 The Adaptive Quality baseline is part of **Arr → instance → Automation → Dynamic
@@ -11,28 +11,17 @@ Profiles**. Its rules start with automation off and target tiers that you map to
 existing Quality Profiles. Read the [baseline guide](ADAPTIVE.md) before enabling profile
 application. No extra container is required.
 
-Use a separate test library first. A read-only media mount protects against
-filesystem writes from Chix. It still allows API requests to Arr.
+Use a separate test library first. Chix needs no media mount: it reads and
+changes only Arr settings through the Arr API.
 
 ## 1. Prepare storage
 
-Use three separate shares or subdirectories. Keep the subtitle objects outside the
-media tree and keep a separate copy of the catalog in `/config`. The backup objects
-alone do not contain the associations needed for automated restore.
+Only `/config` is needed, for example `/mnt/user/appdata/chix-profilarr`, read and
+write. Identify Arr by its reachable LAN URL or Docker DNS name.
 
-| Unraid example                          | Container path     | Required access                            |
-| --------------------------------------- | ------------------ | ------------------------------------------ |
-| `/mnt/user/appdata/chix-profilarr`      | `/config`          | Read and write                             |
-| `/mnt/user/data/media`                  | `/data/media`      | Read for backup, write for sidecar restore |
-| `/mnt/user/data/assets/subtitle-backup` | `/subtitle-backup` | Read and write, persistent                 |
-
-Create the folders first. Give the service UID and GID access to the backup
-folder. The upstream entrypoint manages ownership only inside `/config`.
-Grant write access to specific media subfolders only when testing restoration.
-The backup and restore destinations must support hard links within each
-directory. A failed link operation is reported and never falls back to overwriting.
-Avoid symlinks, overlapping mounts and mounts writable by untrusted users.
-Identify Arr and Bazarr by their reachable LAN URLs or Docker DNS names.
+Upgrading from a version with Subtitle Protection: remove the `/data/media` and
+`/subtitle-backup` paths from your template, or leave them; they are no longer
+used. Existing subtitle backups on disk are not deleted.
 
 ## 2. Choose a deployment
 
@@ -43,12 +32,10 @@ Select **Docker → Add Container**. Set **Name** to `chix-profilarr-dev`,
 `bridge`. Leave privileged mode off. Add these mappings using
 **Add another Path, Port, Variable, Label or Device**.
 
-| Type     | Container          | Example host value                         | Access              |
-| -------- | ------------------ | ------------------------------------------ | ------------------- |
-| TCP port | `6868`             | `6868`                                     | Web UI              |
-| Path     | `/config`          | `/mnt/user/appdata/chix-profilarr-dev`     | Read/write          |
-| Path     | `/data/media`      | `/mnt/user/data/chix-test/media`           | Read-only initially |
-| Path     | `/subtitle-backup` | `/mnt/user/data/chix-test/subtitle-backup` | Read/write          |
+| Type     | Container | Example host value                     | Access     |
+| -------- | --------- | -------------------------------------- | ---------- |
+| TCP port | `6868`    | `6868`                                 | Web UI     |
+| Path     | `/config` | `/mnt/user/appdata/chix-profilarr-dev` | Read/write |
 
 Set the variables `PUID=99`, `PGID=100`, `UMASK=002`, `TZ=Europe/Stockholm`
 and `AUTH=on` as appropriate for your shares. Leave both parser variables
@@ -65,9 +52,6 @@ adjust the host paths to your test shares.
 
 ```dotenv
 CHIX_CONFIG=/mnt/user/appdata/chix-profilarr-dev
-CHIX_MEDIA=/mnt/user/data/chix-test/media
-CHIX_BACKUPS=/mnt/user/data/chix-test/subtitle-backup
-CHIX_ACCESS=ro
 WEBUI_PORT=6868
 PUID=99
 PGID=100
@@ -91,14 +75,11 @@ when proxied. Use a TLS proxy for remote access.
 
 ### Switching from two containers
 
-Keep your existing project name, app configuration, backup catalog and host
-paths. Stop the old parser using the previous Compose file before replacing
+Keep your existing project name, app configuration and host paths. Stop the old parser using the previous Compose file before replacing
 that file, or stop the parser in Unraid. Remove `PARSER_HOST` and `PARSER_PORT`
 from the app template. Remove any parser dependency and `CHIX_PARSER_IMAGE`
 from your custom deployment. Recreate only the app using the same mounts.
-For the previous `chix-dev` project, use the commands above. Check health
-and the backup catalog before removing the stopped parser. Keep all data
-volumes. The existing app image already supports this setup.
+For the previous `chix-dev` project, use the commands above. Check health before removing the stopped parser. Keep the `/config` volume. The existing app image already supports this setup.
 
 ### Optional testing tools
 
@@ -137,19 +118,13 @@ docker compose -p chix-dev -f compose.chix.yml -f compose.dev.yml up -d --build 
    Sync pages to configure Radarr or Sonarr and create or import quality profiles.
    A new instance can apply Profilarr's existing default delay profile. Use
    disposable instances when testing.
-2. Open **Arr instance → Automation → Subtitle Protection**. Set the Arr prefix
-   for the mounted media root. For example, with Arr path `/movies/A/A.mkv`
-   and local path `/data/media/A/A.mkv` enter `/movies`. Bazarr's prefix is
-   its view of the same root. Use one prefix per instance.
-3. Save, run **Back up library**, inspect the catalog and resolve missing
-   inventories and failed checks. Check that the host backup share has
-   checksum-named objects. Stop and start the container and verify the same catalog.
-4. To test restore, make only the disposable media mount writable in the
-   Unraid template or set `CHIX_ACCESS=rw` in Compose. Recreate the service. Verify manual recovery of a test
-   subtitle under a new video basename. Read the [operations guide](OPERATIONS.md)
-   before enabling any schedules. Keep real media read-only until satisfied.
-5. Stop the app in Unraid or use `docker compose -p chix-dev -f compose.chix.yml stop`.
-   Persist all three mounts. See [backup and upgrades](UPGRADING.md) before changing versions.
+2. Open **Arr instance → Automation → Dynamic Profiles**. Check **Tiers**: each
+   tier defaults to a Dictionarry or Dumpstarr profile once that database is
+   linked and the profile is synced to this Arr. Otherwise choose a profile.
+3. Press **Preview changes** and review a few titles with **Why this profile**.
+   Read the [operations guide](OPERATIONS.md) before enabling any schedules.
+4. Stop the app in Unraid or use `docker compose -p chix-dev -f compose.chix.yml stop`.
+   Persist `/config`. See [backup and upgrades](UPGRADING.md) before changing versions.
 
 Do not put credentials into the source tree, build arguments or image layers.
 Enter integration keys in the authenticated UI. The configuration database and

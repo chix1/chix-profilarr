@@ -1,3 +1,4 @@
+import { formatBytes as humanBytes } from '$shared/utils/bytes.ts';
 import {
 	INDEXER_FLAGS,
 	LANGUAGES,
@@ -1490,15 +1491,7 @@ function languageName(arrType: SyncArrType | undefined, raw: unknown): string | 
 
 function formatBytes(raw: unknown): string {
 	if (typeof raw !== 'number' || raw <= 0) return 'None';
-	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-	let value = raw;
-	let unitIndex = 0;
-	while (value >= 1024 && unitIndex < units.length - 1) {
-		value = value / 1024;
-		unitIndex++;
-	}
-	const digits = value >= 10 || unitIndex === 0 ? 0 : 1;
-	return `${value.toFixed(digits)} ${units[unitIndex]}`;
+	return humanBytes(raw);
 }
 
 function titleize(value: string): string {

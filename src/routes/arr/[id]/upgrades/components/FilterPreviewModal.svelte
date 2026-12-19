@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatBytes, fromGiB } from '$shared/utils/bytes';
 	import { createEventDispatcher, onDestroy } from 'svelte';
 	import CircleDot from '@lucide/svelte/icons/circle-dot';
 	import Loader2 from '@lucide/svelte/icons/loader-circle';
@@ -217,8 +218,8 @@
 
 	function formatSize(sizeGb: number): string {
 		if (!sizeGb) return 'None';
-		if (sizeGb >= 1) return `${sizeGb.toFixed(1)} GB`;
-		return `${Math.round(sizeGb * 1024)} MB`;
+		// Upgrade sizes are binary GiB from Arr; display them in decimal units.
+		return formatBytes(fromGiB(sizeGb));
 	}
 
 	function formatDateValue(value: string): string {

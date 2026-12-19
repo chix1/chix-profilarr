@@ -1,5 +1,9 @@
 # Chix-Profilarr implementation plan
 
+> Historical. Subtitle Protection and the Storage replacement searches described
+> below were removed on 2026-12-20. Chix now only assigns Quality Profiles and
+> reports storage; Arr performs every search and download.
+
 Reviewed before implementation on 2026-12-18. This is an unofficial modification of
 [Profilarr v2.3.1](https://github.com/Dictionarry-Hub/profilarr/releases/tag/v2.3.1),
 commit 0583ee157985e8d69cb05f6047a3c4dda9f03b33. Keep the upstream AGPL-3.0

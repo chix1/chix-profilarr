@@ -22,8 +22,10 @@ viewing history, AI classification or synopsis analysis is used.
 
 1. A new instance, or one without rules, starts with the baseline rules. Automation stays off.
    Existing rules are never replaced. To switch to the baseline, use **Use baseline**.
-2. Open **Tiers** and map each tier to a Quality Profile. Mappings use profile IDs, so
-   renaming a profile in Arr is safe. An unmapped tier is previewed but never applied.
+2. Open **Tiers**. Each tier defaults to a community profile (below). Link the database
+   in Profilarr and sync the profile to this Arr; the tier then maps itself and keeps the
+   stable profile ID. Choose any other profile to override it. An unmapped tier is
+   previewed but never applied.
 3. Optional: under **Rules → Metadata**, turn on TMDB and enter a token (v3 API key or v4
    read token), or rely on the Profilarr token. Save, then press **Verify TMDB keywords and
    genres**. Keywords are only used after their TMDB ID is verified.
@@ -31,6 +33,30 @@ viewing history, AI classification or synopsis analysis is used.
    to see the classification, every rule in order and the metadata used.
 5. Apply manually from Preview, or turn on **Apply profile rules on schedule** together with
    the instance switch.
+
+## Default Quality Profiles
+
+| Tier              | Database    | Quality Profile   |
+| ----------------- | ----------- | ----------------- |
+| Movie – Cinematic | Dumpstarr   | `Movies 2160p`    |
+| Movie – Premium   | Dictionarry | `2160p Efficient` |
+| Movie – Standard  | Dictionarry | `1080p Efficient` |
+| Movie – Compact   | Dictionarry | `1080p Compact`   |
+| TV – Cinematic    | Dumpstarr   | `TV 2160p`        |
+| TV – Standard     | Dictionarry | `1080p Efficient` |
+| TV – Compact      | Dictionarry | `1080p Compact`   |
+
+A profile is identified by its database repository
+([Dictionarry](https://github.com/Dictionarry-Hub/database),
+[Dumpstarr](https://github.com/Dumpstarr/Database)) and its exact name. It must be selected for
+sync to this Arr from that database and present in Arr. A same-named profile from another
+database is never used. **Tiers** shows `Missing database` or `Missing quality profile` when a
+dependency is unavailable; nothing else is substituted. Chix never edits these profiles:
+Custom Format scores, qualities, release group tiers and upgrade settings stay as the
+database defines them and keep syncing upstream.
+
+The GB-per-hour targets are Chix's own estimates and budgets. They are independent of Custom
+Format scores and Arr's Quality Definitions.
 
 ## Baseline management
 
@@ -122,10 +148,19 @@ Retry-After deadline; other failures back off. Expired metadata stays in use unt
 succeeds. Saving settings never clears TMDB metadata. Keys are never included in exports,
 responses or logs. Cache lifetimes are set in Timing & stability.
 
-The keyword catalog ships with **no IDs**. Every keyword is inactive until **Verify TMDB keywords
+The keyword catalog (136 keywords in baseline 2) ships with **no IDs**. Every keyword is inactive until **Verify TMDB keywords
 and genres** finds exactly one TMDB keyword with the same name. Unresolved keywords are listed in
 Visual Class for manual review. The same action compares the genre table with TMDB's official
 lists and reports any difference. Awards start empty.
+
+## Baseline 2
+
+Twelve keywords never resolved to a TMDB keyword and were removed: interstellar travel,
+interplanetary travel, galactic war, magical world, mythological creature, superpowers,
+superhero universe, powered armor, large scale battle, deep sea exploration, ocean life and
+situation comedy. Existing installations drop them on upgrade only while they still match the
+shipped entry; edited or verified entries and your own keywords are kept. Reset never brings
+them back. Unmapped tiers gain the default profiles above.
 
 ## Migration from the earlier adaptive page
 

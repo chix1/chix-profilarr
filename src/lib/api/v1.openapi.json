@@ -33,10 +33,6 @@
 			"description": "Backup creation, listing, download, upload, and settings"
 		},
 		{
-			"name": "Subtitle Events",
-			"description": "Wake protected import reconciliation"
-		},
-		{
 			"name": "Arr",
 			"description": "Arr instance management, library, and sync endpoints"
 		},
@@ -58,56 +54,6 @@
 		}
 	],
 	"paths": {
-		"/arr/{id}/import": {
-			"post": {
-				"tags": ["Subtitle Events"],
-				"x-permission": "write",
-				"operationId": "notifyChixImport",
-				"summary": "Schedule protected library reconciliation",
-				"security": [
-					{
-						"apiKey": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "integer"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"type": "object",
-								"required": ["eventType"],
-								"properties": {
-									"eventType": {
-										"type": "string"
-									}
-								}
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "Test or ignored event"
-					},
-					"202": {
-						"description": "Queued or duplicate event"
-					},
-					"403": {
-						"description": "Subtitle Events write permission required"
-					}
-				}
-			}
-		},
 		"/arr": {
 			"get": {
 				"operationId": "listArrInstances",

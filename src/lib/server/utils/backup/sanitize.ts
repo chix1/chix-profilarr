@@ -58,7 +58,7 @@ export const SANITIZED_CATEGORIES = [
 	'API keys',
 	'Personal access tokens for linked databases',
 	'Credentials embedded in cloned database Git remote URLs',
-	'Chix settings, credentials, subtitle catalog, history and cached library data',
+	'Chix settings, credentials, history and cached library data',
 	'AI and TMDB API keys'
 ];
 
@@ -126,9 +126,6 @@ export function applySanitize(db: Database): void {
 	stripApiKeys(db);
 	db.exec(`DROP TABLE IF EXISTS chix_settings;
 		DROP TABLE IF EXISTS chix_cache;
-		DROP TABLE IF EXISTS chix_versions;
-		DROP TABLE IF EXISTS chix_media;
-		DROP TABLE IF EXISTS chix_events;
 		DROP TABLE IF EXISTS chix_history;
 		DROP TABLE IF EXISTS chix_state;`);
 	db.exec('VACUUM');

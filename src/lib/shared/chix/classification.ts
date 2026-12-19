@@ -86,7 +86,26 @@ export type Tier = {
 	rank: number;
 	/** Quality Profile ID in this Arr instance. 0 means unmapped. */
 	profile: number;
+	/**
+	 * Default Quality Profile, identified by linked database and exact profile name.
+	 * Resolved to a stable profile ID once found. Null means no default.
+	 */
+	source?: { database: DatabaseKey; profile: string } | null;
 };
+/** Community databases, identified by repository rather than display name. */
+export const databases = {
+	dictionarry: {
+		name: 'Dictionarry',
+		repositories: ['dictionarry-hub/database', 'dictionarry-hub/db']
+	},
+	dumpstarr: { name: 'Dumpstarr', repositories: ['dumpstarr/database'] }
+} as const;
+export type DatabaseKey = keyof typeof databases;
+/** owner/repo of a GitHub URL, lowercase, or '' when it is not one. */
+export function repositoryOf(url: string) {
+	const m = /github\.com[/:]([^/]+)\/([^/#?]+)/i.exec(url.trim());
+	return m ? `${m[1]}/${m[2].replace(/\.git$/i, '')}`.toLowerCase() : '';
+}
 export type Classification = {
 	version: 2;
 	baseline: number;
@@ -126,7 +145,62 @@ export type Classification = {
 		establishedRelease: number;
 	};
 };
-export const BASELINE_VERSION = 1;
+export const BASELINE_VERSION = 2;
+/**
+ * Keywords shipped in baseline 1 that never resolved to a TMDb keyword. Removed from
+ * existing installations only while they still match the shipped entry exactly.
+ */
+const retired: Record<string, Pick<Keyword, 'group' | 'level' | 'genres'>> = {
+	'interstellar travel': { group: 'Space', level: 'high', genres: [878, 10765, 28, 12, 10759] },
+	'interplanetary travel': { group: 'Space', level: 'high', genres: [878, 10765, 28, 12, 10759] },
+	'galactic war': { group: 'Space', level: 'high', genres: [878, 10765, 28, 12, 10759] },
+	'magical world': { group: 'Fantasy', level: 'high', genres: [14, 10765, 12, 10759, 16] },
+	'mythological creature': { group: 'Fantasy', level: 'high', genres: [14, 10765, 12, 10759, 16] },
+	superpowers: { group: 'Superheroes', level: 'high', genres: [28, 12, 14, 878, 16, 10759, 10765] },
+	'superhero universe': {
+		group: 'Superheroes',
+		level: 'high',
+		genres: [28, 12, 14, 878, 16, 10759, 10765]
+	},
+	'powered armor': {
+		group: 'Superheroes',
+		level: 'high',
+		genres: [28, 12, 14, 878, 16, 10759, 10765]
+	},
+	'large scale battle': {
+		group: 'Action',
+		level: 'high',
+		genres: [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
+	},
+	'deep sea exploration': { group: 'Nature', level: 'high', genres: [99, 12, 10759] },
+	'ocean life': { group: 'Nature', level: 'high', genres: [99, 12, 10759] },
+	'situation comedy': { group: 'Strong Low', level: 'strongLow', genres: [] }
+};
+const sameGenres = (a: number[], b: number[]) =>
+	a.length === b.length && [...a].sort().join() === [...b].sort().join();
+/** Brings a stored classification up to the current baseline. Idempotent; user edits are kept. */
+export function upgradeClassification(input: Classification): Classification {
+	if (input.baseline >= BASELINE_VERSION) return input;
+	const c = structuredClone(input);
+	const seed = classificationDefaults();
+	if (c.baseline < 2) {
+		c.keywords = c.keywords.filter((k) => {
+			const old = retired[k.name];
+			const unchanged =
+				old &&
+				!k.id &&
+				k.group === old.group &&
+				k.level === old.level &&
+				sameGenres(k.genres, old.genres);
+			return !unchanged;
+		});
+		for (const key of tierKeys)
+			if (c.tiers[key] && c.tiers[key].source === undefined)
+				c.tiers[key].source = seed.tiers[key].source;
+	}
+	c.baseline = BASELINE_VERSION;
+	return c;
+}
 export const classificationDefaults = () => structuredClone(seed) as Classification;
 
 export const DAY = 86400000;
@@ -524,7 +598,12 @@ export function validateClassification(value: unknown): value is Classification 
 				p.min > p.target ||
 				p.target > p.max ||
 				!Number.isSafeInteger(p.profile) ||
-				p.profile < 0
+				p.profile < 0 ||
+				(p.source != null &&
+					(!Object.hasOwn(databases, p.source.database) ||
+						typeof p.source.profile !== 'string' ||
+						!p.source.profile.trim() ||
+						p.source.profile.length > 200))
 			)
 				return false;
 		}

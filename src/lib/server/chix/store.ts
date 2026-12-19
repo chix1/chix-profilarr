@@ -3,7 +3,12 @@ import { defaults, type Settings, type Secrets, validate } from '$shared/chix/se
 import { requireSecretForDestinationChange } from '$utils/secretDestination.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { baselineRules, kindOf } from '$shared/chix/baseline.ts';
-import { tierKeys, type Classification, type Visual } from '$shared/chix/classification.ts';
+import {
+	tierKeys,
+	upgradeClassification,
+	type Classification,
+	type Visual
+} from '$shared/chix/classification.ts';
 export class Problem extends Error {}
 export function ensure(value: unknown, reason: string): asserts value {
 	if (!value) throw new Problem(reason);
@@ -104,8 +109,11 @@ export function settings(instance: number) {
 		instance
 	);
 	const stored = JSON.parse(r?.config ?? '{}');
+	// Settings of removed features (Subtitle Protection, storage replacement) are dropped.
+	for (const k of Object.keys(stored)) if (!Object.hasOwn(defaults, k)) delete stored[k];
 	const config: Settings = { ...structuredClone(defaults), ...stored };
-	if (!stored.classification) {
+	if (stored.classification) config.classification = upgradeClassification(stored.classification);
+	else {
 		// First load of this version: seed the baseline without touching existing rules.
 		migrate(instance, config.classification);
 		let type: string | undefined;
@@ -117,12 +125,8 @@ export function settings(instance: number) {
 		if (!config.rules.length && !config.fallback && (type === 'radarr' || type === 'sonarr'))
 			config.rules = baselineRules(kindOf(type));
 	}
-	const secrets: Secrets = {
-		bazarr: '',
-		tmdb: '',
-		tautulli: '',
-		...JSON.parse(r?.secrets ?? '{}')
-	};
+	const saved = JSON.parse(r?.secrets ?? '{}');
+	const secrets: Secrets = { tmdb: saved.tmdb ?? '', tautulli: saved.tautulli ?? '' };
 	return { config, secrets, revision: r?.revision ?? 0 };
 }
 /** Carries tier mappings, overrides, locks and verified keywords from the earlier adaptive page. */
@@ -158,11 +162,8 @@ export function save(
 	ensure(validate(s), 'Invalid configuration. Check rules, thresholds, schedule and mappings.');
 	const old = settings(instance);
 	ensure(old.revision === revision, 'Settings changed elsewhere. Reload before saving.');
-	ensure(
-		confirmed || !(s.enabled || s.protect || s.replace || s.keep),
-		'Confirm the new settings before enabling automation.'
-	);
-	for (const k of ['bazarr', 'tautulli', 'tmdb'] as const) {
+	ensure(confirmed || !s.enabled, 'Confirm the new settings before enabling automation.');
+	for (const k of ['tautulli', 'tmdb'] as const) {
 		const err = requireSecretForDestinationChange({
 			destinationChanged: k !== 'tmdb' && old.config[`${k}Url`] !== s[`${k}Url`] && !!s[`${k}Url`],
 			storedSecret: old.secrets[k],

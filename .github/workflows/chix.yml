@@ -59,7 +59,7 @@ jobs:
           if [[ "$GITHUB_REF" = refs/tags/chix-v* ]]; then export CHIX_VERSION="${GITHUB_REF_NAME#chix-v}"; fi
           export CHIX_COMMIT="$GITHUB_SHA"
           docker compose -f compose.yml -f compose.dev.yml build
-      - name: Real Radarr, Sonarr and Bazarr disposable library
+      - name: Real Radarr and Sonarr disposable library
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/chix-v')
         timeout-minutes: 18
         run: python3 -u tests/chix/live.py
@@ -67,12 +67,6 @@ jobs:
         run: |
           set -eu
           export WEBUI_PORT=127.0.0.1:16868
-          export CHIX_MEDIA="$RUNNER_TEMP/chix-media"
-          export CHIX_BACKUPS="$RUNNER_TEMP/chix-subtitles"
-          export CHIX_ACCESS=rw
-          mkdir "$CHIX_MEDIA" "$CHIX_BACKUPS"
-          sudo chgrp 100 "$CHIX_MEDIA" "$CHIX_BACKUPS"
-          chmod 0775 "$CHIX_MEDIA" "$CHIX_BACKUPS"
           dc() { docker compose -f compose.chix.yml "$@"; }
           duo() { docker compose -f compose.chix.yml -f compose.chix.parser.yml "$@"; }
           trap 'dc logs --tail 60; docker rm -f chix-fixture 2>/dev/null || true; duo down' EXIT
@@ -80,15 +74,14 @@ jobs:
           test "$(dc config --services)" = chix
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
-          dc exec -T chix env LD_LIBRARY_PATH= ffprobe -version
           test "$(dc ps --services --status running)" = chix
           dc stop chix
           dc up --no-build --wait --wait-timeout 180
           curl -fsS http://localhost:16868/api/v1/health
-          docker run -d --name chix-fixture --network chix-profilarr_default -v "$PWD/tests/chix:/test:ro" -v "$CHIX_MEDIA:/data/media:ro" denoland/deno:alpine-2.9.8 run --allow-net --allow-read=/data/media /test/mock.ts
+          docker run -d --name chix-fixture --network chix-profilarr_default -v "$PWD/tests/chix:/test:ro" denoland/deno:alpine-2.9.8 run --allow-net /test/mock.ts
           AUTH=off dc up --no-build --wait --wait-timeout 180
           node tests/chix/browser.mjs
-          docker exec chix-fixture deno eval "const x=await (await fetch('http://127.0.0.1:7878/counts')).json(); if(x.edits!==1||x.grabs!==0||x.current!==2) Deno.exit(1);"
+          docker exec chix-fixture deno eval "const x=await (await fetch('http://127.0.0.1:7878/counts')).json(); if(x.edits!==1||x.current!==2) Deno.exit(1);"
           test "$(dc ps --services --status running)" = chix
           echo "Standalone browser and restart checks passed"
           duo up --no-build --wait --wait-timeout 180

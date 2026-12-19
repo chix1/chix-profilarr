@@ -12,9 +12,5 @@ services:
       TZ: ${TZ:-Europe/Stockholm}
       AUTH: ${AUTH:-on}
       ORIGIN: ${ORIGIN:-}
-      CHIX_MEDIA_ROOT: /data/media
-      CHIX_BACKUP_ROOT: /subtitle-backup
     volumes:
       - ${CHIX_CONFIG:-./config}:/config
-      - ${CHIX_MEDIA:-./media}:/data/media:${CHIX_ACCESS:-ro}
-      - ${CHIX_BACKUPS:-./subtitle-backup}:/subtitle-backup

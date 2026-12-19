@@ -5,7 +5,6 @@
 	import { onMount } from 'svelte';
 	import type { PageData } from './$types';
 	import type { preview } from '$lib/server/chix/profiles';
-	import type { Offer } from '$lib/server/chix/replacement';
 	import { fieldSpec, type Field } from '$shared/chix/rules';
 	import { formatDateTime } from '$shared/utils/dates';
 	import Button from '$ui/button/Button.svelte';
@@ -14,7 +13,6 @@
 	import Save from '@lucide/svelte/icons/save';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Rules from './Rules.svelte';
-	import Policies from './Policies.svelte';
 	import Baseline from './dynamic/Baseline.svelte';
 	import Tiers from './dynamic/Tiers.svelte';
 	import VisualClass from './dynamic/VisualClass.svelte';
@@ -23,19 +21,16 @@
 	import Explanation from './dynamic/Explanation.svelte';
 	import type { summary as summarize } from '$lib/server/chix/profiles';
 	import { visuals } from '$shared/chix/classification';
+	import { exactBytes, formatBytes, fromGB } from '$shared/utils/bytes';
+	import type { TierStatus } from '$lib/server/chix/tiers';
 	export let data: PageData;
 	type Row = ReturnType<typeof preview>[number];
 	let panel = data.panel,
 		config = structuredClone(panel.config);
-	let keys = { bazarr: '', tmdb: '', tautulli: '' };
+	let keys = { tmdb: '', tautulli: '' };
+	let tierStatus: Record<string, TierStatus> = {};
 	let profiles: { id: number; name: string }[] = [];
-	const tabs = [
-		'Dynamic Profiles',
-		'Preview',
-		'Subtitle Protection',
-		'Storage Overview',
-		'Activity'
-	];
+	const tabs = ['Dynamic Profiles', 'Preview', 'Storage Overview', 'Activity'];
 	const kind = data.instance.type === 'sonarr' ? ('tv' as const) : ('movie' as const);
 	const sections = ['Rules', 'Tiers', 'Visual Class', 'Audience Class', 'Timing & stability'];
 	let section = 0,
@@ -49,31 +44,14 @@
 		failed = false;
 	let rows: Row[] = [],
 		selected: number[] = [],
-		term = '',
-		offset = 0,
 		filter = '',
 		page = 0,
 		changesOnly = false;
 	let overrides: Record<number, number> = {},
-		seasons: Record<number, number> = {};
-	let offers: Offer[] = [],
-		reasons: [string, number][] = [],
-		candidate = 0,
-		season: number | undefined,
-		blocked = '',
 		previewed = '',
 		time = 0;
 	const date = (n: number) => formatDateTime(new Date(n).toISOString(), data.timezone ?? 'UTC');
-	const size = (n?: number | null) =>
-		n == null
-			? 'Unknown'
-			: n === 0
-				? '0 B'
-				: Math.abs(n) < 1e6
-					? (n / 1000).toFixed(1) + ' KB'
-					: Math.abs(n) < 1e9
-						? (n / 1e6).toFixed(1) + ' MB'
-						: (n / 1e9).toFixed(2) + ' GB';
+	const size = (n?: number | null) => formatBytes(n);
 	const name = (id: number, ps = profiles) => ps.find((p) => p.id === id)?.name ?? '#' + id;
 	$: dirty =
 		JSON.stringify(config) !== JSON.stringify(panel.config) || Object.values(keys).some(Boolean);
@@ -86,10 +64,12 @@
 			t.title.toLowerCase().includes(filter.toLowerCase())
 	);
 	$: tierNames = [...new Set(rows.map((r) => r.tier).filter(Boolean))] as string[];
-	const gb = (n?: number) => (n == null ? 'unknown' : n.toFixed(n < 10 ? 1 : 0) + ' GB');
+	/** Values in decimal GB, such as estimates, shown in the best unit. */
+	const gb = (n?: number, signed = false) =>
+		n == null ? 'Unknown' : formatBytes(fromGB(n), { signed });
+	const gbTip = (n?: number) => (n == null ? '' : exactBytes(fromGB(n)));
 	$: visible = filtered.slice(page * 40, page * 40 + 40);
 	$: locked = busy || panel.paused;
-	$: estimated = offers[0]?.saving;
 	$: total = panel.instances.reduce((a, b) => a + (b.bytes ?? 0), 0);
 	onMount(() => {
 		void call('profiles');
@@ -107,22 +87,22 @@
 					action,
 					revision: panel.revision,
 					confirmed: !!prompt,
-					term,
-					offset,
 					...extra
 				})
 			});
 			const body = await res.json();
 			if (!res.ok) throw new Error(body.error ?? 'Action failed');
-			const writes = ['save', 'lock', 'catalog', 'visual', 'profileLock'];
+			// profiles can store default tier mappings, which bumps the revision.
+			const writes = ['save', 'lock', 'catalog', 'visual', 'profileLock', 'profiles'];
 			if (body.panel.revision !== panel.revision && !writes.includes(action))
 				throw new Error('Settings changed elsewhere. Reload before continuing.');
 			panel = body.panel;
 			notice = body.notice;
 			if (body.profiles) profiles = body.profiles;
-			if (writes.includes(action)) {
+			if (body.tiers) tierStatus = body.tiers;
+			if (writes.includes(action) && (action !== 'profiles' || !dirty)) {
 				config = structuredClone(panel.config);
-				keys = { bazarr: '', tmdb: '', tautulli: '' };
+				keys = { tmdb: '', tautulli: '' };
 			}
 			if (body.copy) {
 				config = { ...config, rules: body.copy.rules, classification: body.copy.classification };
@@ -131,12 +111,10 @@
 			if (body.detail) detail = body.detail;
 			// Show the effect of a new override or lock right away.
 			if (['visual', 'profileLock'].includes(action) && time) setTimeout(() => review(), 0);
-			if (['save', 'lock', 'apply', 'override', 'replace'].includes(action)) {
+			if (['save', 'lock', 'apply', 'override'].includes(action)) {
 				selected = [];
 				rows = [];
 				previewed = '';
-				candidate = 0;
-				offers = [];
 				time = 0;
 				summary = undefined;
 				detail = undefined;
@@ -149,16 +127,6 @@
 				page = 0;
 				previewed = JSON.stringify(config);
 				selected = [];
-				candidate = 0;
-				offers = [];
-				tab = 1;
-			}
-			if (action === 'search') {
-				candidate = Number(extra.item);
-				season = extra.season as number | undefined;
-				offers = body.offers;
-				reasons = body.reasons;
-				blocked = body.blocked;
 				tab = 1;
 			}
 		} catch (e) {
@@ -203,10 +171,6 @@
 		}
 		return call(action, { identity: t.external || 'arr:' + t.id, value }, prompt);
 	}
-	function browse(delta: number) {
-		offset = Math.max(0, offset + delta);
-		void call('status');
-	}
 	function inspect(id: number) {
 		const row = rows.find((r) => r.id === id);
 		if (!row) return;
@@ -226,10 +190,10 @@
 				{panel.paused
 					? 'Paused across all instances'
 					: panel.config.enabled
-						? 'Instance actions enabled'
-						: 'Profile and replacement actions off'} · {panel.config.protect
-					? 'Protection enabled'
-					: 'Protection off'}
+						? panel.config.scheduled
+							? 'Profile changes on schedule'
+							: 'Profile changes from Preview only'
+						: 'Profile changes off'}
 			</p>
 		</div>
 		<div slot="right" class="flex flex-wrap gap-2">
@@ -304,7 +268,7 @@
 					hasTautulli={panel.hasTautulli}
 				/>
 			{:else if section === 1}
-				<Tiers bind:classification={config.classification} {kind} {profiles} />
+				<Tiers bind:classification={config.classification} {kind} {profiles} status={tierStatus} />
 			{:else if section === 2}
 				<VisualClass bind:classification={config.classification} {kind} />
 			{:else if section === 3}
@@ -319,7 +283,7 @@
 						<h2>Assignment preview</h2>
 						<p>
 							{time ? date(time) + ' · ' : ''}Preview reads the library. It makes no profile,
-							download, tag or subtitle changes.
+							download, tag or file changes.
 						</p>
 					</div>
 					<Button text="Refresh from Arr" on:click={() => review(true)} />
@@ -332,15 +296,15 @@
 						</div>
 						<div>
 							<span class="text-xs">Current size</span>
-							<h2>{gb(summary.currentGB)}</h2>
+							<h2 title={gbTip(summary.currentGB)}>{gb(summary.currentGB)}</h2>
 						</div>
 						<div>
 							<span class="text-xs">Estimated target · {summary.estimatedTitles} titles</span>
-							<h2>{gb(summary.estimatedGB)}</h2>
+							<h2 title={gbTip(summary.estimatedGB)}>{gb(summary.estimatedGB)}</h2>
 						</div>
 						<div>
 							<span class="text-xs">Estimated difference</span>
-							<h2>{(summary.differenceGB > 0 ? '+' : '') + gb(summary.differenceGB)}</h2>
+							<h2 title={gbTip(summary.differenceGB)}>{gb(summary.differenceGB, true)}</h2>
 						</div>
 						<div>
 							<span class="text-xs">Upgrades · downgrades</span>
@@ -467,9 +431,11 @@
 								{/if}{t.tier ? t.tier + ' · ' : ''}{t.reason}
 							</p>
 							<p>
-								{typeof t.facts.sizeGB === 'number' ? size(t.facts.sizeGB * 1e9) : 'Size unknown'}
+								<span title={typeof t.facts.sizeGB === 'number' ? gbTip(t.facts.sizeGB) : ''}>
+									{typeof t.facts.sizeGB === 'number' ? gb(t.facts.sizeGB) : 'Size unknown'}
+								</span>
 								{t.estimatedGB != null ? '· estimated ' + gb(t.estimatedGB) : ''} · Score {t.facts
-									.score ?? 'unknown'} · Subtitles {t.subtitle}
+									.score ?? 'unknown'}
 							</p>
 							{#if t.blocked || t.waiting || t.warnings.length}<p
 									class="text-amber-700 dark:text-amber-400"
@@ -581,67 +547,8 @@
 											disabled={stale || locked || !config.enabled || t.locked}
 											on:click={() => change([t], t.previous!)}
 										/>{/if}
-									{#if t.seasons.length}
-										<NativeChoice hideLabel label="Search season" bind:value={seasons[t.id]}>
-											<option value={undefined}>Choose season</option>{#each t.seasons as n}<option
-													value={n}
-												>
-													Season {n}
-												</option>{/each}
-										</NativeChoice>
-									{/if}
-									<Button
-										text="Inspect releases"
-										disabled={locked ||
-											stale ||
-											!t.facts.hasFile ||
-											t.locked ||
-											(data.instance.type === 'sonarr' && seasons[t.id] == null)}
-										on:click={() => call('search', { item: t.id, season: seasons[t.id] })}
-									/>
 								</div>
 							</details>
-							{#if candidate === t.id}
-								<div class="mt-3 rounded-xl bg-accent-500/10 p-4">
-									<h3>Interactive search {season != null ? '· Season ' + season : ''}</h3>
-									<p>
-										{offers.length} eligible · {panel.searches} of {config.searches} searches used · {blocked ||
-											'Rechecked before submission'}
-									</p>
-									{#each offers as o}
-										<article>
-											<strong class="break-words">{o.title}</strong>
-											<p>
-												Score {o.score} · {size(o.before)} → {size(o.size)} · Estimated saving {size(
-													o.saving
-												)}
-												{o.episodeCount > 1
-													? ' · ' + o.episodeCount + ' episodes at ' + size(o.perEpisode) + ' each'
-													: ''}
-											</p>
-											<Button
-												size="xs"
-												text="Approve replacement"
-												disabled={stale ||
-													locked ||
-													!!blocked ||
-													!config.replace ||
-													!config.enabled}
-												on:click={() =>
-													call(
-														'replace',
-														{ item: t.id, season, token: o.token },
-														'Ask Arr to grab this exact release? Video replacement cannot be undone by Chix. ' +
-															(config.protect
-																? 'A verified backup is required.'
-																: 'Subtitle protection is OFF.')
-													)}
-											/>
-										</article>
-									{/each}
-									{#each reasons as [reason, n]}<p>{n} × {reason}</p>{/each}
-								</div>
-							{/if}
 						</article>
 					{/each}
 					<div class="options">
@@ -657,142 +564,40 @@
 			</section>
 		{:else if tab === 2}
 			<section>
-				<div class="gridform">
-					<div>
-						<p>Unique subtitle objects</p>
-						<h2>{panel.health.files}</h2>
-					</div>
-					<div>
-						<p>Versions</p>
-						<h2>{panel.health.versions}</h2>
-					</div>
-					<div>
-						<p>Backup data</p>
-						<h2>{size(panel.health.bytes)}</h2>
-					</div>
-					<div>
-						<p>Watcher</p>
-						<strong>{panel.watch}</strong>
-					</div>
-				</div>
-				<p>
-					{panel.scan
-						? `${date(panel.scan.time)} · ${panel.scan.files} files checked · ${panel.scan.failures} failures`
-						: 'No completed scan. Run a full backup before enabling replacements.'}
-				</p>
-				<div class="options">
-					<Button
-						text="Back up library"
-						variant="primary"
-						disabled={dirty || locked}
-						on:click={() =>
-							call(
-								'backup',
-								{},
-								'Scan the full library and verify subtitle objects on the backup mount?'
-							)}
-					/>
-					<Button
-						text="Test Bazarr"
-						disabled={dirty || !panel.hasBazarr}
-						on:click={() => call('bazarr')}
-					/>
-					<Button text="Refresh status" on:click={() => call('status')} />
-					<Button
-						text="Apply retention"
-						disabled={dirty || locked || !config.keep}
-						on:click={() =>
-							call(
-								'prune',
-								{},
-								'Permanently remove eligible older backup versions according to saved retention settings?'
-							)}
-					/>
-				</div>
-				{#each panel.warnings as w}<p>{w.identity} · {w.status}</p>{/each}
-			</section>
-			<Policies bind:config bind:keys subtitles={true} hasBazarr={panel.hasBazarr} />
-			<section>
-				<h2>Backup catalog</h2>
-				<div class="options">
-					<FormInput
-						name="find-subtitle"
-						hideLabel
-						label="Find subtitle"
-						placeholder="Filename or media ID"
-						bind:value={term}
-					/><Button
-						text="Find"
-						on:click={() => {
-							offset = 0;
-							browse(0);
-						}}
-					/>
-				</div>
-				{#each panel.catalog.slice(0, 50) as v}
-					<article>
-						<strong class="break-all">{v.name}</strong>
-						<p>
-							{v.identity} · File {v.file} · {date(v.time)} · {size(v.bytes)} · {v.origin} · Sync {v.sync}
-						</p>
-						<div class="options">
-							<Button
-								text="Restore"
-								disabled={dirty || locked}
-								size="xs"
-								on:click={() =>
-									call(
-										'restore',
-										{ version: v.id },
-										'Restore this version alongside the current media? Existing external tracks will be preserved.'
-									)}
-							/>
-							<Button
-								text={v.origin === 'manual' ? 'Corrected' : 'Mark corrected'}
-								size="xs"
-								disabled={locked || v.origin === 'manual'}
-								on:click={() =>
-									call(
-										'pin',
-										{ version: v.id },
-										'Mark as manually corrected and keep this version?'
-									)}
-							/>
-							<code class="text-xs break-all" title={v.digest}>
-								SHA-256 {v.digest.slice(0, 12)}…
-							</code>
-						</div>
-					</article>
-				{:else}<p>No matching backups.</p>{/each}
-				<div class="options">
-					<Button text="Previous" disabled={!offset} on:click={() => browse(-50)} /><Button
-						text="Next"
-						disabled={panel.catalog.length <= 50}
-						on:click={() => browse(50)}
-					/>
-				</div>
-			</section>
-		{:else if tab === 3}
-			<section>
 				<h2>Storage Overview</h2>
+				<p>
+					Read only. Sizes come from Arr; estimates come from the last saved Dynamic Profiles
+					evaluation.
+				</p>
 				<div class="gridform">
 					<div>
 						<p>All scanned instances</p>
-						<h2>{size(total)}</h2>
+						<h2 title={exactBytes(total)}>{size(total)}</h2>
 					</div>
 					<div>
 						<p>This instance</p>
-						<h2>{size(panel.storage?.bytes)}</h2>
+						<h2 title={exactBytes(panel.storage?.bytes)}>{size(panel.storage?.bytes)}</h2>
 					</div>
-					<div>
-						<p>Confirmed savings</p>
-						<h2>{size(panel.saved)}</h2>
-					</div>
-					<div>
-						<p>Top candidate in last search</p>
-						<h2>{estimated ? size(estimated) + ' estimated' : 'No estimate'}</h2>
-					</div>
+					{#if panel.estimate}
+						{@const e = panel.estimate}
+						<div>
+							<p>Estimated with Dynamic Profiles · {e.estimatedTitles} titles</p>
+							<h2 title={gbTip(e.estimatedGB)}>{gb(e.estimatedGB)}</h2>
+						</div>
+						<div>
+							<p>Estimated difference</p>
+							<h2 title={gbTip(e.differenceGB)}>{gb(e.differenceGB, true)}</h2>
+						</div>
+					{/if}
 				</div>
+				{#if panel.estimate}
+					<p>
+						{Object.entries(panel.estimate.profiles)
+							.map(([k, n]) => `${k} ${n}`)
+							.join(' · ')} · {panel.estimate.upgrades} upgrades · {panel.estimate.downgrades} downgrades
+						· {date(panel.estimate.time)}
+					</p>
+				{:else}<p>Run Preview changes once to see estimated storage per tier.</p>{/if}
 				{#each panel.instances as x}<p>
 						{x.name} · {size(x.bytes)} · {x.time ? date(x.time) : 'Not scanned'}
 					</p>{/each}
@@ -809,7 +614,7 @@
 								<h3>{group.label}</h3>
 								{#each group.rows as [k, n]}
 									<div class="mt-3 flex justify-between gap-2">
-										<span>{k}</span><span>{size(n)}</span>
+										<span>{k}</span><span title={exactBytes(n)}>{size(n)}</span>
 									</div>
 									<div class="mt-1 h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-700">
 										<div
@@ -823,16 +628,15 @@
 					</div>
 				{/if}
 				<div class="options">
-					<Button text="Refresh and inspect titles" on:click={() => review(true)} />
+					<Button text="Refresh from Arr" on:click={() => review(true)} />
 				</div>
 			</section>
-			<Policies bind:config bind:keys subtitles={false} hasBazarr={panel.hasBazarr} />
 			{#if panel.storage}
 				<section>
 					<h2>Largest {data.instance.type === 'radarr' ? 'movies' : 'series'}</h2>
 					{#each panel.storage.biggest as x}
 						<article class="flex items-center justify-between gap-2">
-							<span>{x.title}</span><span>{size(x.bytes)}</span>
+							<span>{x.title}</span><span title={exactBytes(x.bytes)}>{size(x.bytes)}</span>
 							<Button
 								text="Review"
 								size="xs"
@@ -849,10 +653,7 @@
 					<h2>Activity</h2>
 					<Button text="Refresh" on:click={() => call('status')} />
 				</div>
-				<p>
-					Open actions and the latest 200 records. Restoring a profile does not restore a replaced
-					video.
-				</p>
+				<p>Open actions and the latest 200 records.</p>
 				{#each panel.events as e}
 					<article>
 						<div class="flex flex-wrap justify-between gap-2">
@@ -861,7 +662,7 @@
 						<p>
 							{e.status} · {e.detail}{e.previous && e.target
 								? ' · ' + name(e.previous, profiles) + ' → ' + name(e.target, profiles)
-								: ''}{e.saved != null ? ' · ' + size(e.saved) : ''}
+								: ''}
 						</p>
 						{#if ['pending', 'uncertain', 'submitted'].includes(e.status)}
 							<Button

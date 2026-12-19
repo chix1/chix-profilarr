@@ -11,11 +11,13 @@ import {
 	history,
 	hour,
 	paused,
+	put,
 	writable,
 	type Entry
 } from './store.ts';
 import { cache as upstream } from '$cache/cache.ts';
 import { classifyLibrary, estimated, identityOf, stability, tierOf } from './classification.ts';
+import { effective } from './tiers.ts';
 import type { TierKey } from '$shared/chix/classification.ts';
 
 export function excluded(t: Title, s: Settings) {
@@ -70,7 +72,8 @@ export function guard(
 export type Approval = { id: number; external: string; current: number; target: number };
 export function preview(id: number, lib: Library, s: Settings, persist = false) {
 	const now = Date.now();
-	const c = s.classification;
+	// Unmapped tiers use their database default when it resolves in this Arr instance.
+	const c = effective(id, s.classification, lib.profiles);
 	const infos = classifyLibrary(id, lib, c, persist);
 	const stable = stability(id);
 	// Baseline tiers resolve through this instance's mapping. -1 marks an unmapped tier.
@@ -85,14 +88,6 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 		rows.push(e);
 		byItem.set(e.item, rows);
 	}
-	const pending = new Set(
-		db
-			.query<{ item: number }>(
-				"SELECT item FROM chix_history WHERE instance=? AND kind='replacement' AND status IN ('pending','submitted','uncertain')",
-				id
-			)
-			.map((e) => e.item)
-	);
 	const remaining = s.perDay - budget(id, 'profile');
 	const stop = paused()
 		? 'Global pause'
@@ -102,14 +97,6 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 				? 'Daily limit'
 				: '';
 	const profiles = new Map(lib.profiles.map((p) => [p.id, p.name]));
-	const protectedFiles = new Map(
-		db
-			.query<{ identity: string; status: string }>(
-				'SELECT identity,status FROM chix_media WHERE instance=?',
-				id
-			)
-			.map((r) => [r.identity, r.status])
-	);
 	const rows = lib.items.map((t) => {
 		const info = infos.get(t.id);
 		const identity = identityOf(t);
@@ -121,11 +108,6 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 		const tier: TierKey | undefined = decision.rule?.tier ?? tierOf(c, target);
 		const unmapped = target === -1;
 		if (unmapped) target = t.current;
-		const status = s.protect
-			? t.files.length
-				? t.files.map((f) => protectedFiles.get(f.identity) ?? 'unverified')
-				: ['no media']
-			: ['off'];
 		const history = byItem.get(t.id) ?? [];
 		// Confirmation periods apply to decisions by rules that target a tier, and to
 		// titles currently in a tier. A manual lock is already confirmed.
@@ -136,7 +118,6 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 		const blocked =
 			stop ||
 			(unmapped ? 'Unmapped tier · map ' + c.tiers[tier!].name + ' to a profile' : '') ||
-			(pending.has(t.id) ? 'Replacement in progress' : '') ||
 			(!profiles.has(target) || !profiles.has(t.current) ? 'Unknown profile' : '') ||
 			(info?.error && target !== t.current ? info.error : '') ||
 			guard(t, s, history, target, now);
@@ -174,15 +155,14 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 			hours: info?.classified.hours,
 			currentGB: typeof t.facts.sizeGB === 'number' ? t.facts.sizeGB : undefined,
 			estimatedGB: estimated(c, info, tier),
-			subtitle: [...new Set(status)].join(', '),
 			facts: t.facts,
 			source: t.source,
 			warnings: t.warnings,
-			seasons: [...new Set(t.episodes.filter((e) => e.hasFile).map((e) => e.seasonNumber))],
 			previous: history[0]?.previous
 		};
 	});
 	if (persist && c.confirm) stable.persist();
+	if (persist) put(id, 'dynamic:summary', { time: now, ...summary(rows) });
 	return rows;
 }
 export type Row = ReturnType<typeof preview>[number];
@@ -247,15 +227,6 @@ export async function assign(
 			!lib.profiles.some((q) => q.id === req.target)
 		) {
 			outcome.push(`Skipped #${req.id} · changed or ineligible`);
-			continue;
-		}
-		const busy = db.queryFirst(
-			"SELECT 1 FROM chix_history WHERE instance=? AND item=? AND kind='replacement' AND status IN ('submitted','pending','uncertain')",
-			a.id,
-			t.id
-		);
-		if (busy) {
-			outcome.push('Replacement pending');
 			continue;
 		}
 		const movie = a.type === 'radarr';

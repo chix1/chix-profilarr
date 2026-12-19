@@ -1,3 +1,4 @@
+import { formatBytes } from '$shared/utils/bytes.ts';
 /**
  * Backup notification definitions
  */
@@ -15,7 +16,7 @@ export interface BackupFailedParams {
 }
 
 function formatSize(bytes: number): string {
-	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+	return formatBytes(bytes);
 }
 
 function formatDuration(ms: number): string {

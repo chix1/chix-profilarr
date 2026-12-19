@@ -80,172 +80,186 @@
 		</button>
 	</div>
 
-	<div class="flex-1 overflow-y-auto p-4">
-		{#if import.meta.env.DEV}
-			<Group label="Dev" emoji="🛠️" href="/dev" icon={Wrench} initialOpen={true} hasItems={true}>
-				<GroupItem label="Components" href="/dev/components" />
-				<GroupItem label="API Docs" href="/dev/api" />
-			</Group>
-		{/if}
-
-		<Group
-			label="Announcements"
-			emoji="📣"
-			href="/announcements"
-			icon={Megaphone}
-			alert={unreadAnnouncements}
-		/>
-
-		<Group
-			label="Databases"
-			emoji="📦"
-			href="/databases"
-			icon={FolderTree}
-			hasItems={databases.length > 0}
-			initialOpen={true}
-			onboardingId="nav-databases"
-		>
-			{#each databases as db (db.id)}
-				<GroupItem label={db.name} href="/databases/{db.id}" />
-			{/each}
-		</Group>
-
-		<Group
-			label="Arrs"
-			emoji="🔗"
-			href="/arr"
-			icon={Link}
-			hasItems={arrInstances.length > 0}
-			initialOpen={true}
-			onboardingId="nav-arrs"
-		>
-			{#each arrInstances as instance (instance.id)}
-				<GroupItem
-					label={instance.name}
-					href="/arr/{instance.id}"
-					icon={instance.type === 'radarr' ? Film : Tv}
-					iconSrc={instance.type === 'radarr' ? radarrLogo : sonarrLogo}
-				/>
-			{/each}
-		</Group>
-
-		<div data-onboarding="nav-config-entities">
-			<Group
-				label="Quality Profiles"
-				emoji="⚡"
-				href="/quality-profiles"
-				icon={Sliders}
-				initialOpen={true}
-				hasItems={parserAvailable}
-				activePattern={parserAvailable ? qualityProfilesPattern : undefined}
-				onboardingId="nav-quality-profiles"
-			>
-				{#if parserAvailable}
-					<GroupItem label="Testing" href="/quality-profiles/entity-testing" />
+	<div class="flex-1 overflow-y-auto p-4 md:pb-1">
+		<div class="flex min-h-full flex-col">
+			<div>
+				{#if import.meta.env.DEV}
+					<Group
+						label="Dev"
+						emoji="🛠️"
+						href="/dev"
+						icon={Wrench}
+						initialOpen={true}
+						hasItems={true}
+					>
+						<GroupItem label="Components" href="/dev/components" />
+						<GroupItem label="API Docs" href="/dev/api" />
+					</Group>
 				{/if}
-			</Group>
 
-			<Group
-				label="Custom Formats"
-				emoji="🎨"
-				href="/custom-formats"
-				icon={Palette}
-				initialOpen={false}
-				onboardingId="nav-custom-formats"
-			/>
+				<Group
+					label="Announcements"
+					emoji="📣"
+					href="/announcements"
+					icon={Megaphone}
+					alert={unreadAnnouncements}
+				/>
 
-			<Group
-				label="Regular Expressions"
-				emoji="🔬"
-				href="/regular-expressions"
-				icon={Microscope}
-				initialOpen={false}
-				onboardingId="nav-regex"
-			/>
+				<Group
+					label="Databases"
+					emoji="📦"
+					href="/databases"
+					icon={FolderTree}
+					hasItems={databases.length > 0}
+					initialOpen={true}
+					onboardingId="nav-databases"
+				>
+					{#each databases as db (db.id)}
+						<GroupItem label={db.name} href="/databases/{db.id}" />
+					{/each}
+				</Group>
 
-			<Group
-				label="Media Management"
-				emoji="🏷️"
-				href="/media-management"
-				icon={Tag}
-				initialOpen={true}
-				hasItems={true}
-				onboardingId="nav-media-management"
+				<Group
+					label="Arrs"
+					emoji="🔗"
+					href="/arr"
+					icon={Link}
+					hasItems={arrInstances.length > 0}
+					initialOpen={true}
+					onboardingId="nav-arrs"
+				>
+					{#each arrInstances as instance (instance.id)}
+						<GroupItem
+							label={instance.name}
+							href="/arr/{instance.id}"
+							icon={instance.type === 'radarr' ? Film : Tv}
+							iconSrc={instance.type === 'radarr' ? radarrLogo : sonarrLogo}
+						/>
+					{/each}
+				</Group>
+
+				<div data-onboarding="nav-config-entities">
+					<Group
+						label="Quality Profiles"
+						emoji="⚡"
+						href="/quality-profiles"
+						icon={Sliders}
+						initialOpen={true}
+						hasItems={parserAvailable}
+						activePattern={parserAvailable ? qualityProfilesPattern : undefined}
+						onboardingId="nav-quality-profiles"
+					>
+						{#if parserAvailable}
+							<GroupItem label="Testing" href="/quality-profiles/entity-testing" />
+						{/if}
+					</Group>
+
+					<Group
+						label="Custom Formats"
+						emoji="🎨"
+						href="/custom-formats"
+						icon={Palette}
+						initialOpen={false}
+						onboardingId="nav-custom-formats"
+					/>
+
+					<Group
+						label="Regular Expressions"
+						emoji="🔬"
+						href="/regular-expressions"
+						icon={Microscope}
+						initialOpen={false}
+						onboardingId="nav-regex"
+					/>
+
+					<Group
+						label="Media Management"
+						emoji="🏷️"
+						href="/media-management"
+						icon={Tag}
+						initialOpen={true}
+						hasItems={true}
+						onboardingId="nav-media-management"
+					>
+						<GroupItem
+							label="Naming Settings"
+							href="/media-management?section=naming"
+							activePattern="/naming"
+						/>
+						<GroupItem
+							label="Quality Definitions"
+							href="/media-management?section=quality-definitions"
+							activePattern="/quality-definitions"
+						/>
+						<GroupItem
+							label="Media Settings"
+							href="/media-management?section=media-settings"
+							activePattern="/media-settings"
+						/>
+					</Group>
+
+					<Group
+						label="Delay Profiles"
+						emoji="⏳"
+						href="/delay-profiles"
+						icon={Clock}
+						initialOpen={false}
+						onboardingId="nav-delay-profiles"
+					/>
+				</div>
+
+				<Group
+					label="Settings"
+					emoji="⚙️"
+					href="/settings"
+					icon={Settings}
+					initialOpen={true}
+					hasItems={true}
+					onboardingId="nav-settings"
+				>
+					<GroupItem label="General" href="/settings/general" />
+					<GroupItem label="Jobs" href="/settings/jobs" />
+					<GroupItem label="Logs" href="/settings/logs" />
+					<GroupItem label="Backups" href="/settings/backups" />
+					<GroupItem label="Notifications" href="/settings/notifications" />
+					<GroupItem label="Security" href="/settings/security" />
+					<GroupItem label="Onboarding" href="/onboarding" onboardingId="nav-onboarding" />
+					<GroupItem label="About" href="/settings/about" />
+					{#if showLogout}
+						<GroupItem
+							label="Log Out"
+							href="/auth/logout"
+							onclick={(e) => {
+								e.preventDefault();
+								fetch('/auth/logout', { method: 'POST' }).then(() => {
+									window.location.href = '/auth/login';
+								});
+							}}
+						/>
+					{/if}
+				</Group>
+			</div>
+
+			<!-- Pushed to the bottom of the sidebar, directly above the Profilarr information box. -->
+			<a
+				class="mt-auto block rounded px-4 pt-4 pb-1 text-xs text-neutral-600 underline decoration-neutral-400/60 underline-offset-2 transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:text-neutral-100"
+				href={'https://github.com/chix1/chix-profilarr/tree/' +
+					(build.commit && build.commit !== 'unknown' ? build.commit : 'main')}
+				target="_blank"
+				rel="noreferrer"
 			>
-				<GroupItem
-					label="Naming Settings"
-					href="/media-management?section=naming"
-					activePattern="/naming"
-				/>
-				<GroupItem
-					label="Quality Definitions"
-					href="/media-management?section=quality-definitions"
-					activePattern="/quality-definitions"
-				/>
-				<GroupItem
-					label="Media Settings"
-					href="/media-management?section=media-settings"
-					activePattern="/media-settings"
-				/>
-			</Group>
+				Chix-Profilarr · Unofficial · Source (AGPL-3.0)
+			</a>
 
-			<Group
-				label="Delay Profiles"
-				emoji="⏳"
-				href="/delay-profiles"
-				icon={Clock}
-				initialOpen={false}
-				onboardingId="nav-delay-profiles"
-			/>
-		</div>
-
-		<Group
-			label="Settings"
-			emoji="⚙️"
-			href="/settings"
-			icon={Settings}
-			initialOpen={true}
-			hasItems={true}
-			onboardingId="nav-settings"
-		>
-			<GroupItem label="General" href="/settings/general" />
-			<GroupItem label="Jobs" href="/settings/jobs" />
-			<GroupItem label="Logs" href="/settings/logs" />
-			<GroupItem label="Backups" href="/settings/backups" />
-			<GroupItem label="Notifications" href="/settings/notifications" />
-			<GroupItem label="Security" href="/settings/security" />
-			<GroupItem label="Onboarding" href="/onboarding" onboardingId="nav-onboarding" />
-			<GroupItem label="About" href="/settings/about" />
-			{#if showLogout}
-				<GroupItem
-					label="Log Out"
-					href="/auth/logout"
-					onclick={(e) => {
-						e.preventDefault();
-						fetch('/auth/logout', { method: 'POST' }).then(() => {
-							window.location.href = '/auth/login';
-						});
-					}}
-				/>
-			{/if}
-		</Group>
-
-		<a
-			class="block px-4 py-2 text-xs underline opacity-80 hover:opacity-100"
-			href={'https://github.com/chix1/chix-profilarr/tree/' +
-				(build.commit && build.commit !== 'unknown' ? build.commit : 'main')}
-			target="_blank"
-			rel="noreferrer">Chix-Profilarr · Unofficial · Source (AGPL-3.0)</a
-		>
-
-		<!-- Version scrolls with content on mobile (job status shown in bottom nav) -->
-		<div class="mt-2 md:hidden">
-			<Version />
+			<!-- Version scrolls with content on mobile (job status shown in bottom nav) -->
+			<div class="mt-2 md:hidden">
+				<Version />
+			</div>
 		</div>
 	</div>
 
 	<!-- Version + job status pinned to bottom on desktop only -->
-	<div class="hidden shrink-0 p-4 md:block">
+	<div class="hidden shrink-0 px-4 pb-4 md:block">
 		{#if $jobStatus.state !== 'idle'}
 			<div transition:fade={{ duration: 150 }}>
 				<JobStatus />
