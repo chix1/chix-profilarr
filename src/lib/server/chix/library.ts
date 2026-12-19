@@ -14,8 +14,8 @@ import type {
 import type { Settings } from '$shared/chix/settings.ts';
 import type { Facts } from '$shared/chix/rules.ts';
 import { cache, cached, day, ensure } from './store.ts';
-import { fromArr } from './adaptive-metadata.ts';
-import type { Metadata } from '$shared/chix/adaptive.ts';
+import { fromArr } from './metadata.ts';
+import type { Metadata } from '$shared/chix/classification.ts';
 
 export const GB = 1e9;
 export type Profile = ArrQualityProfile & { minUpgradeFormatScore?: number };
@@ -45,7 +45,10 @@ export type Media = {
 	runtime?: number;
 };
 export type Title = {
-	adaptive?: Metadata;
+	/** Classification metadata read from Arr. */
+	meta?: Metadata;
+	/** Classification metadata from TMDb, filled by the metadata refresh. */
+	tmdb?: Partial<Metadata>;
 	id: number;
 	title: string;
 	current: number;
@@ -235,7 +238,7 @@ export function normalize(
 			.at(-1)
 	};
 	return {
-		adaptive: fromArr(movie ? 'movie' : 'tv', row, episodes),
+		meta: fromArr(movie ? 'movie' : 'tv', row, episodes),
 		id: row.id,
 		title: row.title,
 		current: row.qualityProfileId,

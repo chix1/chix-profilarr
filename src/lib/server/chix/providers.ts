@@ -1,53 +1,9 @@
-import { TMDBClient } from '$utils/tmdb/client.ts';
-import { tmdbSettingsQueries } from '$db/queries/tmdbSettings.ts';
 import type { Facts } from '$shared/chix/rules.ts';
 import type { Settings, Secrets } from '$shared/chix/settings.ts';
-import { cache, cached, ensure, state, put } from './store.ts';
+import { cache, cached, ensure } from './store.ts';
+import { refreshTmdb } from './metadata.ts';
 import { type Title, delay } from './library.ts';
 
-type Named = { name: string };
-interface Details {
-	original_name?: string;
-	original_title?: string;
-	created_by?: Named[];
-	vote_average?: number;
-	vote_count?: number;
-	popularity?: number;
-	production_companies?: Named[];
-	production_countries?: Named[];
-	credits?: { cast?: Named[]; crew?: (Named & { job: string; department: string })[] };
-	keywords?: { keywords?: Named[]; results?: Named[] };
-}
-const names = (rows?: Named[]) => rows?.map((r) => r.name);
-async function tmdb(c: TMDBClient, t: Title): Promise<Facts> {
-	let [type, id] = t.external.split(':');
-	if (type === 'tvdb') {
-		const data = await c.get<{ tv_results: { id: number }[] }>(
-			`/find/${id}?external_source=tvdb_id`
-		);
-		ensure(data.tv_results?.length === 1, 'Ambiguous series ID');
-		type = 'tv';
-		id = String(data.tv_results[0].id);
-		await delay(300);
-	}
-	ensure(['tmdb', 'tv'].includes(type) && /^\d+$/.test(id), 'External identifier missing');
-	const d = await c.get<Details>(
-		`/${type === 'tv' ? 'tv' : 'movie'}/${id}?append_to_response=credits,keywords`
-	);
-	return {
-		originalTitle: d.original_title ?? d.original_name,
-		tmdbRating: d.vote_average,
-		tmdbVotes: d.vote_count,
-		popularity: d.popularity,
-		companies: names(d.production_companies),
-		countries: names(d.production_countries),
-		creators: names(d.created_by),
-		cast: names(d.credits?.cast),
-		directors: names(d.credits?.crew?.filter((x) => x.job === 'Director')),
-		writers: names(d.credits?.crew?.filter((x) => x.department === 'Writing')),
-		keywords: names(d.keywords?.results ?? d.keywords?.keywords)
-	};
-}
 type View = {
 	title: string;
 	year: string;
@@ -106,7 +62,14 @@ function merge(t: Title, values: Facts, source: string) {
 		}
 	}
 }
-export async function enrich(id: number, items: Title[], s: Settings, keys: Secrets) {
+export async function enrich(
+	id: number,
+	items: Title[],
+	s: Settings,
+	keys: Secrets,
+	only?: number,
+	force = false
+) {
 	if (s.tautulliUrl && keys.tautulli && s.tautulliSection) {
 		try {
 			let data = cached<Record<string, Facts | null>>(id, 'viewing', s.refresh);
@@ -130,60 +93,5 @@ export async function enrich(id: number, items: Title[], s: Settings, keys: Secr
 			for (const t of items) t.warnings.push('Viewing history unavailable');
 		}
 	}
-	if (!s.tmdb) return;
-	const token = keys.tmdb || tmdbSettingsQueries.get()?.api_key;
-	const client = token ? new TMDBClient(token) : undefined;
-	try {
-		await enrichTmdb(
-			id,
-			items,
-			s.refresh,
-			client
-				? async (t) => {
-						await delay(300);
-						return await tmdb(client, t);
-					}
-				: undefined
-		);
-	} finally {
-		client?.close();
-	}
-}
-
-// Rotate the request budget even when the previous batch's cache expired
-// between jobs. Preserve the order used for profile approvals.
-export async function enrichTmdb(
-	id: number,
-	items: Title[],
-	refresh: number,
-	load?: (t: Title) => Promise<Facts>
-) {
-	let left = 50;
-	const start = state(id, 'tmdbCursor', 0);
-	let retryAt = state(id, 'tmdbRetry', 0);
-	for (let i = 0; i < items.length; i++) {
-		const index = (start + i) % items.length;
-		const t = items[index];
-		const k = 'tmdb:' + t.external;
-		let value = cached<Facts>(id, k, refresh);
-		if (
-			!value &&
-			load &&
-			left > 0 &&
-			retryAt <= Date.now() &&
-			/^(tmdb|tvdb):[1-9]\d*$/.test(t.external)
-		) {
-			left--;
-			put(id, 'tmdbCursor', index + 1);
-			try {
-				value = await load(t);
-				cache(id, k, value);
-			} catch {
-				retryAt = Date.now() + 60000;
-				put(id, 'tmdbRetry', retryAt);
-			}
-		}
-		if (value) merge(t, value, 'TMDB');
-		else t.warnings.push('TMDB pending or unavailable');
-	}
+	if (s.tmdb) await refreshTmdb(id, items, s.classification, only, force);
 }

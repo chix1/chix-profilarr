@@ -15,6 +15,14 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import Rules from './Rules.svelte';
 	import Policies from './Policies.svelte';
+	import Baseline from './dynamic/Baseline.svelte';
+	import Tiers from './dynamic/Tiers.svelte';
+	import VisualClass from './dynamic/VisualClass.svelte';
+	import AudienceClass from './dynamic/AudienceClass.svelte';
+	import Timing from './dynamic/Timing.svelte';
+	import Explanation from './dynamic/Explanation.svelte';
+	import type { summary as summarize } from '$lib/server/chix/profiles';
+	import { visuals } from '$shared/chix/classification';
 	export let data: PageData;
 	type Row = ReturnType<typeof preview>[number];
 	let panel = data.panel,
@@ -28,6 +36,13 @@
 		'Storage Overview',
 		'Activity'
 	];
+	const kind = data.instance.type === 'sonarr' ? ('tv' as const) : ('movie' as const);
+	const sections = ['Rules', 'Tiers', 'Visual Class', 'Audience Class', 'Timing & stability'];
+	let section = 0,
+		summary: ReturnType<typeof summarize> | undefined,
+		detail: Record<string, unknown> | undefined,
+		direction = '',
+		tierFilter = '';
 	let tab = 0,
 		busy = false,
 		notice = '',
@@ -66,8 +81,12 @@
 	$: filtered = rows.filter(
 		(t) =>
 			(!changesOnly || t.current !== t.target) &&
+			(!direction || t.direction === direction) &&
+			(!tierFilter || t.tier === tierFilter) &&
 			t.title.toLowerCase().includes(filter.toLowerCase())
 	);
+	$: tierNames = [...new Set(rows.map((r) => r.tier).filter(Boolean))] as string[];
+	const gb = (n?: number) => (n == null ? 'unknown' : n.toFixed(n < 10 ? 1 : 0) + ' GB');
 	$: visible = filtered.slice(page * 40, page * 40 + 40);
 	$: locked = busy || panel.paused;
 	$: estimated = offers[0]?.saving;
@@ -95,15 +114,23 @@
 			});
 			const body = await res.json();
 			if (!res.ok) throw new Error(body.error ?? 'Action failed');
-			if (body.panel.revision !== panel.revision && action !== 'save' && action !== 'lock')
+			const writes = ['save', 'lock', 'catalog', 'visual', 'profileLock'];
+			if (body.panel.revision !== panel.revision && !writes.includes(action))
 				throw new Error('Settings changed elsewhere. Reload before continuing.');
 			panel = body.panel;
 			notice = body.notice;
 			if (body.profiles) profiles = body.profiles;
-			if (action === 'save' || action === 'lock') {
+			if (writes.includes(action)) {
 				config = structuredClone(panel.config);
 				keys = { bazarr: '', tmdb: '', tautulli: '' };
 			}
+			if (body.copy) {
+				config = { ...config, rules: body.copy.rules, classification: body.copy.classification };
+				section = 0;
+			}
+			if (body.detail) detail = body.detail;
+			// Show the effect of a new override or lock right away.
+			if (['visual', 'profileLock'].includes(action) && time) setTimeout(() => review(), 0);
 			if (['save', 'lock', 'apply', 'override', 'replace'].includes(action)) {
 				selected = [];
 				rows = [];
@@ -111,9 +138,13 @@
 				candidate = 0;
 				offers = [];
 				time = 0;
+				summary = undefined;
+				detail = undefined;
 			}
 			if (action === 'preview') {
 				rows = body.rows;
+				summary = body.summary;
+				detail = undefined;
 				time = body.time;
 				page = 0;
 				previewed = JSON.stringify(config);
@@ -162,6 +193,16 @@
 				: `Assign the proposed profiles to ${list.length} selected titles?`
 		);
 	}
+	// Overrides and locks are saved immediately, so unsaved edits must not be discarded by them.
+	function exception(action: string, t: Row, value: string | number, prompt: string) {
+		if (dirty) {
+			failed = true;
+			notice = 'Save or discard your settings changes first.';
+			rows = [...rows];
+			return;
+		}
+		return call(action, { identity: t.external || 'arr:' + t.id, value }, prompt);
+	}
 	function browse(delta: number) {
 		offset = Math.max(0, offset + delta);
 		void call('status');
@@ -177,9 +218,6 @@
 </script>
 
 <PageMeta title={data.instance.name + ' · Automation'} />
-<a class="mb-4 inline-block underline" href={`/arr/${data.instance.id}/automation/adaptive`}
-	>Chix – Adaptive Quality v1 · Baseline editor and simulation</a
->
 <div class="chix text-sm text-neutral-900 dark:text-neutral-100">
 	<StickyCard position="top">
 		<div slot="left">
@@ -234,13 +272,46 @@
 	{/if}
 	<fieldset disabled={busy}>
 		{#if tab === 0}
-			<Rules
+			<Baseline
 				bind:config
-				bind:keys
-				{profiles}
-				hasTMDB={panel.hasTMDB}
-				hasTautulli={panel.hasTautulli}
+				{kind}
+				copies={panel.copies}
+				progress={panel.tmdbProgress}
+				tmdb={config.tmdb}
+				{dirty}
+				{busy}
+				timezone={data.timezone ?? 'UTC'}
+				{call}
+				review={() => review()}
 			/>
+			<div class="mb-4 flex flex-wrap gap-1">
+				{#each sections as text, i}
+					<Button
+						size="xs"
+						{text}
+						variant={i === section ? 'primary' : 'ghost'}
+						on:click={() => (section = i)}
+					/>
+				{/each}
+			</div>
+			{#if section === 0}
+				<Rules
+					bind:config
+					bind:keys
+					{kind}
+					{profiles}
+					hasTMDB={panel.hasTMDB}
+					hasTautulli={panel.hasTautulli}
+				/>
+			{:else if section === 1}
+				<Tiers bind:classification={config.classification} {kind} {profiles} />
+			{:else if section === 2}
+				<VisualClass bind:classification={config.classification} {kind} />
+			{:else if section === 3}
+				<AudienceClass bind:classification={config.classification} {kind} />
+			{:else}
+				<Timing bind:classification={config.classification} {kind} />
+			{/if}
 		{:else if tab === 1}
 			<section>
 				<div class="flex flex-wrap items-center justify-between gap-3">
@@ -253,8 +324,79 @@
 					</div>
 					<Button text="Refresh from Arr" on:click={() => review(true)} />
 				</div>
+				{#if time && summary}
+					<div class="gridform">
+						<div>
+							<span class="text-xs">Evaluated</span>
+							<h2>{summary.total}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Current size</span>
+							<h2>{gb(summary.currentGB)}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Estimated target · {summary.estimatedTitles} titles</span>
+							<h2>{gb(summary.estimatedGB)}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Estimated difference</span>
+							<h2>{(summary.differenceGB > 0 ? '+' : '') + gb(summary.differenceGB)}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Upgrades · downgrades</span>
+							<h2>{summary.upgrades} · {summary.downgrades}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Unchanged</span>
+							<h2>{summary.unchanged}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Pending confirmation</span>
+							<h2>{summary.pending}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Locked</span>
+							<h2>{summary.locked}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Insufficient metadata</span>
+							<h2>{summary.insufficient}</h2>
+						</div>
+						<div>
+							<span class="text-xs">Unmapped tier</span>
+							<h2>{summary.unmapped}</h2>
+						</div>
+					</div>
+					<p>
+						{Object.entries(summary.profiles)
+							.map(([k, n]) => `${k} ${n}`)
+							.join(' · ')} · Estimates use tier targets and are not actual file sizes.
+					</p>
+				{/if}
 				{#if time}
 					<div class="options">
+						<NativeChoice
+							label="Direction"
+							hideLabel
+							bind:value={direction}
+							on:change={() => (page = 0)}
+						>
+							<option value="">All directions</option><option value="upgrade">
+								Upgrades
+							</option><option value="downgrade">Downgrades</option><option value="unchanged">
+								Unchanged
+							</option><option value="unclassified">Other profiles</option>
+						</NativeChoice>
+						<NativeChoice
+							label="Recommended tier"
+							hideLabel
+							bind:value={tierFilter}
+							on:change={() => (page = 0)}
+						>
+							<option value="">All tiers</option>{#each tierNames as n}<option value={n}>
+									{n}
+								</option>{/each}
+						</NativeChoice>
 						<FormInput
 							name="filter-titles"
 							hideLabel
@@ -304,9 +446,9 @@
 									/><strong>{t.title}</strong>
 									{t.facts.year ?? ''}
 								</div>
-								<span
-									>{name(t.current, profiles)} → <strong>{name(t.target, profiles)}</strong></span
-								>
+								<span>
+									{name(t.current, profiles)} → <strong>{name(t.target, profiles)}</strong>
+								</span>
 								<Button
 									size="xs"
 									text={t.locked ? 'Unlock' : 'Lock'}
@@ -316,21 +458,101 @@
 								/>
 							</div>
 							<p>
-								{t.reason} · {typeof t.facts.sizeGB === 'number'
-									? size(t.facts.sizeGB * 1e9)
-									: 'Size unknown'} · Score {t.facts.score ?? 'unknown'} · Subtitles {t.subtitle}
+								{#if t.visual}Visual {t.visual} · Audience {t.audience} · {t.relevance} · {t.hours !=
+									null
+										? t.hours < 10
+											? Math.round(t.hours * 60) + ' min'
+											: t.hours.toFixed(1) + ' h'
+										: 'runtime unknown'} ·
+								{/if}{t.tier ? t.tier + ' · ' : ''}{t.reason}
 							</p>
-							{#if t.blocked || t.warnings.length}<p class="text-amber-700 dark:text-amber-400">
-									{[t.blocked, ...t.warnings].filter(Boolean).join(' · ')}
+							<p>
+								{typeof t.facts.sizeGB === 'number' ? size(t.facts.sizeGB * 1e9) : 'Size unknown'}
+								{t.estimatedGB != null ? '· estimated ' + gb(t.estimatedGB) : ''} · Score {t.facts
+									.score ?? 'unknown'} · Subtitles {t.subtitle}
+							</p>
+							{#if t.blocked || t.waiting || t.warnings.length}<p
+									class="text-amber-700 dark:text-amber-400"
+								>
+									{[t.blocked, t.waiting, ...t.warnings].filter(Boolean).join(' · ')}
 								</p>{/if}
+							<div class="options">
+								<Button
+									size="xs"
+									text={detail && (detail.row as Row)?.id === t.id
+										? 'Hide explanation'
+										: 'Why this profile'}
+									disabled={busy}
+									on:click={() =>
+										detail && (detail.row as Row)?.id === t.id
+											? (detail = undefined)
+											: call('explain', { item: t.id, config })}
+								/>
+								<NativeChoice
+									label="Visual Class override"
+									hideLabel
+									value={t.override ?? ''}
+									on:change={(e) =>
+										exception(
+											'visual',
+											t,
+											(e.currentTarget as HTMLSelectElement).value,
+											'Save this Visual Class override for ' + t.title + '?'
+										)}
+								>
+									<option value="">Visual Class from metadata</option>{#each visuals as v}<option
+											value={v}
+										>
+											Visual {v}
+										</option>{/each}
+								</NativeChoice>
+								<NativeChoice
+									label="Profile lock"
+									hideLabel
+									value={t.profileLock ?? 0}
+									on:change={(e) =>
+										exception(
+											'profileLock',
+											t,
+											Number((e.currentTarget as HTMLSelectElement).value),
+											'Save this profile lock for ' + t.title + '?'
+										)}
+								>
+									<option value={0}>Rules decide</option>{#each profiles as p}<option value={p.id}>
+											Lock to {p.name}
+										</option>{/each}
+								</NativeChoice>
+								{#if t.blocked.startsWith('External profile change')}
+									<Button
+										size="xs"
+										text={'Keep ' + name(t.current, profiles) + ' as lock'}
+										on:click={() =>
+											exception(
+												'profileLock',
+												t,
+												t.current,
+												'Respect the profile set in Arr and lock ' + t.title + ' to it?'
+											)}
+									/>
+								{/if}
+							</div>
+							{#if detail && (detail.row as Row)?.id === t.id}
+								<Button
+									size="xs"
+									text="Refresh this title from TMDB"
+									disabled={busy || !config.tmdb}
+									on:click={() => call('explain', { item: t.id, config, refresh: true })}
+								/>
+								<Explanation {detail} profileName={(id) => name(id, profiles)} />
+							{/if}
 							<details>
 								<summary>Metadata and manual actions</summary>
 								<div class="gridform">
 									{#each Object.entries(t.facts) as [key, value]}
 										<div class="min-w-0 break-words">
-											<span class="text-xs text-neutral-500"
-												>{fieldSpec(key as Field).label} · {t.source[key] ?? t.source.default}</span
-											>
+											<span class="text-xs text-neutral-500">
+												{fieldSpec(key as Field).label} · {t.source[key] ?? t.source.default}
+											</span>
 											<div>
 												{Array.isArray(value)
 													? value.join(', ') || 'None'
@@ -342,11 +564,13 @@
 									{/each}
 								</div>
 								<div class="options">
-									<NativeChoice hideLabel label="Manual profile" bind:value={overrides[t.id]}
-										><option value={undefined}>Select profile</option>{#each profiles as p}<option
-												value={p.id}>{p.name}</option
-											>{/each}</NativeChoice
-									>
+									<NativeChoice hideLabel label="Manual profile" bind:value={overrides[t.id]}>
+										<option value={undefined}>Select profile</option>{#each profiles as p}<option
+												value={p.id}
+											>
+												{p.name}
+											</option>{/each}
+									</NativeChoice>
 									<Button
 										text="Assign manually"
 										disabled={stale || locked || !config.enabled || t.locked || !overrides[t.id]}
@@ -358,11 +582,13 @@
 											on:click={() => change([t], t.previous!)}
 										/>{/if}
 									{#if t.seasons.length}
-										<NativeChoice hideLabel label="Search season" bind:value={seasons[t.id]}
-											><option value={undefined}>Choose season</option>{#each t.seasons as n}<option
-													value={n}>Season {n}</option
-												>{/each}</NativeChoice
-										>
+										<NativeChoice hideLabel label="Search season" bind:value={seasons[t.id]}>
+											<option value={undefined}>Choose season</option>{#each t.seasons as n}<option
+													value={n}
+												>
+													Season {n}
+												</option>{/each}
+										</NativeChoice>
 									{/if}
 									<Button
 										text="Inspect releases"
@@ -419,9 +645,9 @@
 						</article>
 					{/each}
 					<div class="options">
-						<Button text="Previous" disabled={!page} on:click={() => page--} /><span
-							>Page {page + 1}</span
-						><Button
+						<Button text="Previous" disabled={!page} on:click={() => page--} /><span>
+							Page {page + 1}
+						</span><Button
 							text="Next"
 							disabled={(page + 1) * 40 >= filtered.length}
 							on:click={() => page++}
@@ -532,9 +758,9 @@
 										'Mark as manually corrected and keep this version?'
 									)}
 							/>
-							<code class="text-xs break-all" title={v.digest}
-								>SHA-256 {v.digest.slice(0, 12)}…</code
-							>
+							<code class="text-xs break-all" title={v.digest}>
+								SHA-256 {v.digest.slice(0, 12)}…
+							</code>
 						</div>
 					</article>
 				{:else}<p>No matching backups.</p>{/each}

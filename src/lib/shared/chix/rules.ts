@@ -1,3 +1,4 @@
+import type { TierKey } from './classification.ts';
 import type { FilterField } from '../upgrades/filters.ts';
 
 export const types = {
@@ -15,7 +16,12 @@ export const types = {
 		'root',
 		'profile',
 		'edition',
-		'imdbId'
+		'imdbId',
+		'visualClass',
+		'audienceClass',
+		'relevance',
+		'storageClass',
+		'ratingSource'
 	],
 	list: [
 		'genres',
@@ -58,10 +64,12 @@ export const types = {
 		'videoMbps',
 		'score',
 		'freeGB',
-		'plays'
+		'plays',
+		'runtimeHours',
+		'cinematicGB'
 	],
 	date: ['released', 'firstAired', 'lastAired', 'nextAiring', 'imported', 'added', 'lastWatched'],
-	boolean: ['monitored', 'hasFile', 'watched', 'playing']
+	boolean: ['monitored', 'hasFile', 'watched', 'playing', 'cinematicBudget', 'visualAward']
 } as const;
 export type Field = (typeof types)[keyof typeof types][number];
 export type Facts = Partial<Record<Field, string | number | boolean | string[]>>;
@@ -76,7 +84,12 @@ export type Group = { join: 'AND' | 'OR' | 'NOT'; children: (Condition | Group)[
 export type Rule = {
 	name: string;
 	priority: number;
+	/** Quality Profile ID. Ignored when a baseline tier is selected. */
 	target: number;
+	/** Logical baseline tier, resolved through the tier mapping. */
+	tier?: TierKey;
+	/** Baseline rule ID such as M02. Informational. */
+	baseline?: string;
 	when: Group;
 	leave?: Group;
 	enabled: boolean;
@@ -93,13 +106,45 @@ const ops: Record<string, string[]> = {
 	boolean: ['equals', 'does not equal'],
 	date: ['within last', 'equals', 'before', 'after', 'between']
 };
+/** Classification fields: shown first in the builder, with their possible values. */
+export const classificationFields: Field[] = [
+	'visualClass',
+	'audienceClass',
+	'relevance',
+	'storageClass',
+	'ratingSource',
+	'runtimeHours',
+	'cinematicGB',
+	'cinematicBudget',
+	'visualAward'
+];
+export const choices: Partial<Record<Field, string[]>> = {
+	visualClass: ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'],
+	audienceClass: ['EXCEPTIONAL', 'HIGH', 'NORMAL', 'LOW', 'UNKNOWN'],
+	relevance: ['NEW', 'ACTIVE', 'ESTABLISHED', 'UPCOMING', 'UNKNOWN'],
+	storageClass: ['SHORT', 'MEDIUM', 'LONG', 'EXTENDED', 'UNKNOWN'],
+	ratingSource: ['IMDB', 'TMDB']
+};
+const labels: Partial<Record<Field, string>> = {
+	visualClass: 'Visual Class',
+	audienceClass: 'Audience Class',
+	relevance: 'Relevance',
+	storageClass: 'Storage Class',
+	ratingSource: 'Rating source',
+	runtimeHours: 'Total runtime · hours',
+	cinematicGB: 'Estimated Cinematic GB',
+	cinematicBudget: 'Within Cinematic budget',
+	visualAward: 'Verified visual award'
+};
 export function fieldSpec(f: Field): Pick<FilterField, 'label' | 'operators'> {
 	return {
-		label: f
-			.replace(/([a-z])([A-Z])/g, '$1 $2')
-			.replace(/^./, (s) => s.toUpperCase())
-			.replace('Imdb', 'IMDb')
-			.replace('Tmdb', 'TMDB'),
+		label:
+			labels[f] ??
+			f
+				.replace(/([a-z])([A-Z])/g, '$1 $2')
+				.replace(/^./, (s) => s.toUpperCase())
+				.replace('Imdb', 'IMDb')
+				.replace('Tmdb', 'TMDB'),
 		operators: [...ops[kind(f)], 'is available', 'is unknown'].map((id) => ({ id, label: id }))
 	};
 }
@@ -232,12 +277,29 @@ export function decide(
 	const held = ordered.find(
 		(r) => r.target === current && r.leave && evaluate(r.leave, facts, now) !== true
 	);
-	if (held) return { target: current, reason: `Hold · ${held.name} exit conditions not satisfied` };
+	if (held)
+		return {
+			target: current,
+			reason: `Hold · ${held.name} exit conditions not satisfied`,
+			rule: held
+		};
 	for (const r of ordered) {
 		if (r.target === current && r.leave) continue;
 		const result = evaluate(r.when, facts, now);
-		if (result === null) return { target: current, reason: `Unknown metadata · ${r.name}` };
-		if (result) return { target: r.target, reason: `${r.name} · priority ${r.priority}` };
+		if (result === null)
+			return { target: current, reason: `Unknown metadata · ${r.name}`, rule: undefined };
+		if (result) return { target: r.target, reason: `${r.name} · priority ${r.priority}`, rule: r };
 	}
-	return { target: fallback || current, reason: fallback ? 'Fallback' : 'No match' };
+	return {
+		target: fallback || current,
+		reason: fallback ? 'Fallback' : 'No match',
+		rule: undefined
+	};
+}
+/** Every enabled rule in evaluation order with its result, for the decision explanation. */
+export function explain(facts: Facts, rules: Rule[], now = Date.now()) {
+	return rules
+		.filter((r) => r.enabled)
+		.sort((a, b) => b.priority - a.priority)
+		.map((r) => ({ name: r.name, id: r.baseline, result: evaluate(r.when, facts, now) }));
 }

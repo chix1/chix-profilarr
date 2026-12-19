@@ -1,4 +1,10 @@
 import { type Rule, validGroup } from './rules.ts';
+import {
+	classificationDefaults,
+	validateClassification,
+	tierKeys,
+	type Classification
+} from './classification.ts';
 export const defaults = {
 	enabled: false,
 	scheduled: false,
@@ -45,7 +51,8 @@ export const defaults = {
 	daily: 2,
 	replaceHours: 168,
 	concurrent: 1,
-	searches: 10
+	searches: 10,
+	classification: classificationDefaults() as Classification
 };
 export type Settings = typeof defaults;
 export type Secrets = { bazarr: string; tmdb: string; tautulli: string };
@@ -108,6 +115,7 @@ export function validate(s: Settings) {
 			return false;
 	}
 	if ((s.autoRestore && !s.protect) || (s.autoReplace && !s.replace)) return false;
+	if (!validateClassification(s.classification)) return false;
 	return (
 		Array.isArray(s.rules) &&
 		s.rules.length <= 100 &&
@@ -119,7 +127,8 @@ export function validate(s: Settings) {
 				Number.isSafeInteger(r.priority) &&
 				typeof r.enabled === 'boolean' &&
 				Number.isSafeInteger(r.target) &&
-				r.target > 0 &&
+				(r.tier == null ? r.target > 0 : tierKeys.includes(r.tier) && r.target >= 0) &&
+				(r.baseline == null || (typeof r.baseline === 'string' && r.baseline.length < 20)) &&
 				validGroup(r.when) &&
 				(!r.leave || validGroup(r.leave))
 		)

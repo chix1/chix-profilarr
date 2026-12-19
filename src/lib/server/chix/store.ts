@@ -1,6 +1,9 @@
 import { db } from '$db/db.ts';
 import { defaults, type Settings, type Secrets, validate } from '$shared/chix/settings.ts';
 import { requireSecretForDestinationChange } from '$utils/secretDestination.ts';
+import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
+import { baselineRules, kindOf } from '$shared/chix/baseline.ts';
+import { tierKeys, type Classification, type Visual } from '$shared/chix/classification.ts';
 export class Problem extends Error {}
 export function ensure(value: unknown, reason: string): asserts value {
 	if (!value) throw new Problem(reason);
@@ -100,7 +103,20 @@ export function settings(instance: number) {
 		'SELECT * FROM chix_settings WHERE instance=?',
 		instance
 	);
-	const config: Settings = { ...structuredClone(defaults), ...JSON.parse(r?.config ?? '{}') };
+	const stored = JSON.parse(r?.config ?? '{}');
+	const config: Settings = { ...structuredClone(defaults), ...stored };
+	if (!stored.classification) {
+		// First load of this version: seed the baseline without touching existing rules.
+		migrate(instance, config.classification);
+		let type: string | undefined;
+		try {
+			type = arrInstancesQueries.getById(instance)?.type;
+		} catch {
+			type = undefined;
+		}
+		if (!config.rules.length && !config.fallback && (type === 'radarr' || type === 'sonarr'))
+			config.rules = baselineRules(kindOf(type));
+	}
 	const secrets: Secrets = {
 		bazarr: '',
 		tmdb: '',
@@ -108,6 +124,29 @@ export function settings(instance: number) {
 		...JSON.parse(r?.secrets ?? '{}')
 	};
 	return { config, secrets, revision: r?.revision ?? 0 };
+}
+/** Carries tier mappings, overrides, locks and verified keywords from the earlier adaptive page. */
+function migrate(instance: number, c: Classification) {
+	const old = state<{
+		config: {
+			mappings?: Record<string, number>;
+			overrides?: Record<string, Visual>;
+			locks?: Record<string, string>;
+			keywords?: { name: string; id?: number; verified?: string }[];
+		};
+	} | null>(instance, 'adaptive:config', null)?.config;
+	if (!old) return;
+	for (const k of tierKeys) if (old.mappings?.[k]) c.tiers[k].profile = old.mappings[k];
+	Object.assign(c.overrides, old.overrides ?? {});
+	for (const [identity, tier] of Object.entries(old.locks ?? {})) {
+		const id = old.mappings?.[tier];
+		if (id) c.locks[identity] = id;
+	}
+	const ids = new Map((old.keywords ?? []).filter((k) => k.id).map((k) => [k.name, k]));
+	for (const k of c.keywords) {
+		const v = ids.get(k.name);
+		if (v?.id && v.verified) Object.assign(k, { id: v.id, verified: v.verified });
+	}
 }
 export function save(
 	instance: number,
@@ -142,7 +181,8 @@ export function save(
 		JSON.stringify(old.secrets),
 		revision + 1
 	);
-	db.execute('DELETE FROM chix_cache WHERE instance=?', instance);
+	// TMDb metadata survives edits: classification and rules are evaluated locally.
+	db.execute("DELETE FROM chix_cache WHERE instance=? AND key NOT LIKE 'tmdb%'", instance);
 	history(
 		instance,
 		{ id: 0, title: 'Settings' },

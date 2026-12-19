@@ -104,6 +104,15 @@ export function dashboard(id: number, term = '', offset = 0) {
 		storage: state<ReturnType<typeof stats> | null>(id, 'storage', null),
 		scan: state<{ files: number; failures: number; time: number } | null>(id, 'scan', null),
 		watch: config.watch ? state(id, 'watch', 'Waiting') : 'Off',
+		copies: state<{ name: string; time: number }[]>(id, 'dynamic:copies', []).map(
+			({ name, time }) => ({ name, time })
+		),
+		tmdbProgress: state<{ time: number; total: number; pending: number } | null>(
+			id,
+			'tmdbProgress',
+			null
+		),
+		lastEvaluation: state<number | null>(id, 'stability:lastEvaluation', null),
 		changes: budget(id, 'profile'),
 		searches: budget(id, 'search'),
 		replacements: budget(id, 'replacement')
