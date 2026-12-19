@@ -11,12 +11,15 @@ import { assign } from '../../chix/profiles.ts';
 import { enrich } from '../../chix/providers.ts';
 import { scan } from '../../chix/protection.ts';
 import { exclusive, history, settings, paused, state, put, message } from '../../chix/store.ts';
+import { adaptiveSettings, adaptivePreview } from '../../chix/adaptive.ts';
+import { adaptiveMetadata } from '../../chix/adaptive-metadata.ts';
 
 jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 	const id = Number(job.payload.instanceId);
 	const a = arrInstancesQueries.getById(id);
 	const { config: s, secrets } = settings(id);
-	if (!a?.enabled || !(s.protect || (s.enabled && (s.scheduled || s.replace))))
+	const adaptive = adaptiveSettings(id).config;
+	if (!a?.enabled || !(adaptive.enabled || s.protect || (s.enabled && (s.scheduled || s.replace))))
 		return { status: 'cancelled' };
 	const after = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 	if (paused()) return { status: 'skipped', output: 'Global pause', rescheduleAt: after(60) };
@@ -25,6 +28,15 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 			const client = connect(a);
 			try {
 				const lib = await library(a, client, s, true);
+				if (
+					adaptive.enabled &&
+					(state(id, 'adaptive:progress', { pending: 0 }).pending > 0 ||
+						Date.now() - state(id, 'adaptive:lastEvaluation', 0) >=
+							adaptive.evaluationHours * 3600000)
+				) {
+					const metadata = await adaptiveMetadata(id, lib.items, adaptive);
+					adaptivePreview(id, lib, adaptive, metadata, true);
+				}
 				summarize(id, lib);
 				confirmImports(id, lib);
 				const report = s.protect ? await scan(id, s, lib, false, ctx?.progress) : null;
@@ -39,11 +51,17 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 				const due = Date.now() >= state(id, 'nextAutomation', 0);
 				const results: string[] = [];
 				if (s.enabled && due && !report?.failures && !paused()) {
-					if (s.scheduled) {
-						await enrich(id, lib.items, s, secrets);
+					if (s.scheduled || (adaptive.enabled && adaptive.automatic)) {
+						if (!adaptive.enabled) await enrich(id, lib.items, s, secrets);
 						results.push(...(await assign(a, client, s, lib)));
 					}
-					if (s.replace && s.autoReplace && !results.length && (await automate(a, client, s, lib)))
+					if (
+						!adaptive.enabled &&
+						s.replace &&
+						s.autoReplace &&
+						!results.length &&
+						(await automate(a, client, s, lib))
+					)
 						results.push('Replacement submitted');
 					put(id, 'nextAutomation', Date.now() + s.interval * 60000);
 				}
@@ -60,7 +78,13 @@ jobQueueRegistry.register('arr.chix', async (job, ctx) => {
 		return {
 			status: 'success',
 			output,
-			rescheduleAt: after(settling ? Math.min(s.settleSeconds, s.interval * 60) : s.interval * 60)
+			rescheduleAt: after(
+				adaptive.enabled && state(id, 'adaptive:progress', { pending: 0 }).pending > 0
+					? 60
+					: settling
+						? Math.min(s.settleSeconds, s.interval * 60)
+						: s.interval * 60
+			)
 		};
 	} catch (e) {
 		const count = state(id, 'failures', 0) + 1;

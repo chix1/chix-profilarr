@@ -233,6 +233,18 @@ def exercise(name, fixture):
     assert not any(e['kind'] == 'sync' and e['status'] in ['retry','review'] for e in panel['events'])
     assert api(name, '/queue')['totalRecords'] == 0
     print(name, 'verified Swedish backup, restore, Bazarr rescan and empty queue')
+    if os.environ.get('CHIX_IMAGE') == 'chix-profilarr:local':
+        saved = control('adaptive-status')['saved']
+        adaptive = saved['config']
+        assert not adaptive['enabled'] and not adaptive['automatic']
+        preview = control('adaptive-preview', adaptive=adaptive, fresh=True)
+        result, = preview['rows']
+        assert result['metadata']['kind'] == ('movie' if name == 'radarr' else 'tv')
+        assert result['currentGB'] == restored['facts']['sizeGB']
+        assert result['trace'] and result['blocked'] == 'Baseline disabled'
+        assert live() == current
+        assert api(name, '/queue')['totalRecords'] == 0
+        print(name, 'verified adaptive classification preview without profile or download writes')
 
 
 try:

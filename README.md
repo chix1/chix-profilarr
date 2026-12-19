@@ -6,6 +6,7 @@ based on v2.3.1. AGPL-3.0. Modifications by Chix-Profilarr contributors, 2026-12
 [Implementation plan](docs/chix/PLAN.md) · [License](LICENSE)
 
 [Unraid installation](docs/chix/UNRAID.md) · [Operator guide](docs/chix/OPERATIONS.md) ·
+[Adaptive Quality baseline](docs/chix/ADAPTIVE.md) ·
 [Backup and upstream merges](docs/chix/UPGRADING.md) · [Changes](CHANGELOG.md)
 
 Chix adds **Automation** to each Radarr and Sonarr instance. Use Dynamic

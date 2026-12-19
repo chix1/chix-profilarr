@@ -14,6 +14,8 @@ import type {
 import type { Settings } from '$shared/chix/settings.ts';
 import type { Facts } from '$shared/chix/rules.ts';
 import { cache, cached, day, ensure } from './store.ts';
+import { fromArr } from './adaptive-metadata.ts';
+import type { Metadata } from '$shared/chix/adaptive.ts';
 
 export const GB = 1e9;
 export type Profile = ArrQualityProfile & { minUpgradeFormatScore?: number };
@@ -43,6 +45,7 @@ export type Media = {
 	runtime?: number;
 };
 export type Title = {
+	adaptive?: Metadata;
 	id: number;
 	title: string;
 	current: number;
@@ -232,6 +235,7 @@ export function normalize(
 			.at(-1)
 	};
 	return {
+		adaptive: fromArr(movie ? 'movie' : 'tv', row, episodes),
 		id: row.id,
 		title: row.title,
 		current: row.qualityProfileId,
@@ -282,10 +286,6 @@ export async function library(
 	} else {
 		const rows = only ? [await c.getSeries(only)] : await c.getAllSeries();
 		for (const series of rows) {
-			if (series.statistics?.episodeFileCount === 0) {
-				add(series, []);
-				continue;
-			}
 			const [files, episodes] = await Promise.all([
 				c.getEpisodeFiles(series.id),
 				c.getEpisodes(series.id)
