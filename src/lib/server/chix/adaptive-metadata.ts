@@ -306,7 +306,10 @@ export async function adaptiveMetadata(
 		const t = items[(cursor + i) % items.length];
 		const basic = fromTitle(t);
 		const key = 'adaptive:tmdb:' + t.external;
-		const stored = cached<Metadata>(instance, key, 5256000);
+		const stored =
+			cached<Metadata>(instance, key, 5256000) ??
+			state<Metadata | null>(instance, 'adaptive:metadata:' + t.external, null) ??
+			undefined;
 		let m: Metadata = {
 			...basic,
 			...stored,

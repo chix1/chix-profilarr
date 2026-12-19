@@ -1,5 +1,18 @@
 # Chix-Profilarr changelog
 
+## Adaptive Quality v1 · 2026-12-19
+
+- Added the editable Chix – Adaptive Quality v1 baseline with seven logical
+  movie/TV tiers, profile-ID mappings, deterministic classification and storage estimates.
+- Added genre combinations, verified keyword IDs, source-specific audience thresholds,
+  Swedish vote adjustments, release windows, TV runtime budgets and optional verified awards.
+- Added persistent confirmation periods, rating/vote hysteresis, manual visual overrides,
+  profile locks, metadata-loss holds and detection of external profile changes.
+- Added cached, resumable TMDb enrichment and a mobile-compatible baseline editor,
+  import/export, configuration copies and explainable library previews.
+- All baseline automation defaults off. No CF scores, profile definitions or media files
+  are changed by baseline setup or preview. See [the baseline guide](docs/chix/ADAPTIVE.md).
+
 ## Unreleased · 2026-12-18
 
 - Based on Profilarr v2.3.1, commit `0583ee157985e8d69cb05f6047a3c4dda9f03b33`.

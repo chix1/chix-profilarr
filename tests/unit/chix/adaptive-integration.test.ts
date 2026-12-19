@@ -6,7 +6,8 @@ import {
 	adaptivePreview,
 	adaptiveApplied
 } from '$lib/server/chix/adaptive.ts';
-import { fromArr } from '$lib/server/chix/adaptive-metadata.ts';
+import { fromArr, adaptiveMetadata, requestTmdb } from '$lib/server/chix/adaptive-metadata.ts';
+import { db } from '$db/db.ts';
 import { baseline } from '$shared/chix/adaptive-config.ts';
 import { preview, assign } from '$lib/server/chix/profiles.ts';
 import { put, state } from '$lib/server/chix/store.ts';
@@ -134,5 +135,95 @@ Deno.test('adaptive locks persist across config edits and metadata loss holds pr
 			true
 		);
 		assertEquals(rows[0].blocked, 'Insufficient metadata; confirmation paused');
+	})
+);
+
+Deno.test('TMDb caches successful empty keywords and preserves cached metadata on failure', () =>
+	temp(async () => {
+		db.execute(
+			'INSERT INTO chix_settings VALUES(?,?,?,?)',
+			1,
+			JSON.stringify(s),
+			JSON.stringify({ tmdb: 'fixture-token' }),
+			0
+		);
+		const originalFetch = globalThis.fetch;
+		let calls = 0;
+		globalThis.fetch = async (input) => {
+			calls++;
+			const url = new URL(String(input));
+			const body = url.pathname.endsWith('/keywords')
+				? { keywords: [] }
+				: url.pathname.endsWith('/release_dates')
+					? { results: [] }
+					: {
+							genres: [{ id: 35, name: 'Comedy' }],
+							original_language: 'en',
+							release_date: '2000-01-01',
+							vote_average: 7.5,
+							vote_count: 1000,
+							runtime: 120
+						};
+			return new Response(JSON.stringify(body), {
+				headers: { 'content-type': 'application/json' }
+			});
+		};
+		try {
+			const items = lib().items;
+			items[0].adaptive.tmdbId = 20;
+			const first = (await adaptiveMetadata(1, items, baseline())).get(movie.id)!;
+			assertEquals(first.keywords, []);
+			assertEquals(first.error, undefined);
+			assertEquals(calls, 3);
+			await adaptiveMetadata(1, items, baseline());
+			assertEquals(calls, 3);
+			db.execute(
+				'UPDATE chix_cache SET time=? WHERE key LIKE ?',
+				Date.now() - 40 * 86400000,
+				'adaptive:tmdb:%'
+			);
+			globalThis.fetch = async () => {
+				calls++;
+				throw new Error('offline');
+			};
+			const failed = (await adaptiveMetadata(1, items, baseline())).get(movie.id)!;
+			assert(failed.error);
+			assertEquals(failed.genres, [35]);
+			assertEquals(calls, 4);
+			put(1, 'adaptive:metadata:' + movie.external, first);
+			db.execute('DELETE FROM chix_cache WHERE instance=?', 1);
+			const retained = (await adaptiveMetadata(1, items, baseline())).get(movie.id)!;
+			assertEquals(retained.keywords, []);
+			assert(retained.error);
+			assertEquals(calls, 4);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	})
+);
+
+Deno.test('TMDb 429 persists retry deadline and prevents immediate retry', () =>
+	temp(async () => {
+		db.execute(
+			'INSERT INTO chix_settings VALUES(?,?,?,?)',
+			1,
+			JSON.stringify(s),
+			JSON.stringify({ tmdb: 'fixture-token' }),
+			0
+		);
+		const originalFetch = globalThis.fetch;
+		let calls = 0;
+		globalThis.fetch = async () => {
+			calls++;
+			return new Response('', { status: 429, headers: { 'Retry-After': '60' } });
+		};
+		try {
+			await assertRejects(() => requestTmdb(1, '/genre/movie/list'));
+			assert(state(1, 'adaptive:retry', 0) > Date.now());
+			await assertRejects(() => requestTmdb(1, '/genre/movie/list'));
+			assertEquals(calls, 1);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
 	})
 );

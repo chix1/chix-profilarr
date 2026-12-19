@@ -6,6 +6,11 @@ and optional Bazarr services. Dynamic Profiles, CF scoring, Storage Overview
 and Subtitle Protection work without the parser. The parser enables the
 upstream Custom Format and quality profile testing tools.
 
+The Adaptive Quality baseline is available under **Arr → instance → Automation →
+Chix – Adaptive Quality v1**. It starts disabled and maps to your existing Quality
+Profiles. Read the [baseline setup and preview guide](ADAPTIVE.md) before enabling
+profile application. No extra container is required.
+
 Use a separate test library first. A read-only media mount protects against
 filesystem writes from Chix. It still allows API requests to Arr.
 
