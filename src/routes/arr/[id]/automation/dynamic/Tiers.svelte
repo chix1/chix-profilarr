@@ -3,10 +3,41 @@
 	import FormInput from '$ui/form/FormInput.svelte';
 	import Button from '$ui/button/Button.svelte';
 	import Num from './Num.svelte';
-	import { tierKeys, type Classification, type Kind } from '$shared/chix/classification';
+	import {
+		classificationDefaults,
+		databases,
+		tierKeys,
+		type Classification,
+		type Kind,
+		type TierKey
+	} from '$shared/chix/classification';
+	import type { TierStatus } from '$lib/server/chix/tiers';
 	export let classification: Classification;
 	export let kind: Kind;
 	export let profiles: { id: number; name: string }[];
+	export let status: Record<string, TierStatus> = {};
+	const seed = classificationDefaults().tiers;
+	const valueOf = (k: TierKey, c: Classification) => {
+		const t = c.tiers[k];
+		return t.profile > 0 ? String(t.profile) : t.source ? 'default' : 'none';
+	};
+	function choose(k: TierKey, value: string) {
+		const t = classification.tiers[k];
+		if (value === 'default') {
+			t.profile = 0;
+			t.source = seed[k].source;
+		} else if (value === 'none') {
+			t.profile = 0;
+			t.source = null;
+		} else t.profile = Number(value);
+		classification = classification;
+	}
+	const sourceLabel = (k: TierKey) => {
+		const src = seed[k].source;
+		return src ? `${databases[src.database].name} · ${src.profile}` : 'none';
+	};
+	const warn = (s?: TierStatus) =>
+		!!s && ['missing-database', 'missing-profile', 'gone'].includes(s.state);
 	$: keys = tierKeys.filter((k) => k.startsWith(kind === 'movie' ? 'movie_' : 'tv_'));
 	const name = (id: number) => profiles.find((p) => p.id === id)?.name ?? '#' + id;
 	$: locks = Object.entries(classification.locks);
@@ -15,8 +46,8 @@
 <section>
 	<h2>Tiers</h2>
 	<p>
-		Map each tier to a Quality Profile in this instance. Unmapped tiers are previewed but never
-		applied.
+		Each tier defaults to a profile from a linked database. Choose another profile to override it.
+		Unmapped tiers are previewed but never applied.
 	</p>
 	{#each keys as k}
 		<div
@@ -46,11 +77,22 @@
 				step={0.1}
 				bind:value={classification.tiers[k].max}
 			/>
-			<NativeChoice label="Quality Profile" bind:value={classification.tiers[k].profile}>
-				<option value={0}>Unmapped</option>{#each profiles as p}<option value={p.id}>
-						{p.name}
-					</option>{/each}
-			</NativeChoice>
+			<div class="min-w-0">
+				<NativeChoice
+					label="Quality Profile"
+					value={valueOf(k, classification)}
+					on:change={(e) => choose(k, (e.currentTarget as HTMLSelectElement).value)}
+				>
+					<option value="default">Default · {sourceLabel(k)}</option>
+					<option value="none">Not mapped</option>
+					{#each profiles as p}<option value={String(p.id)}>{p.name}</option>{/each}
+				</NativeChoice>
+				{#if status[k]}<p
+						class={'mt-1 text-xs ' + (warn(status[k]) ? 'text-amber-700 dark:text-amber-400' : '')}
+					>
+						{status[k].label}
+					</p>{/if}
+			</div>
 		</div>
 	{/each}
 	<p class="mt-3">Sizes are decimal GB per hour, used for estimates and budgets, not Arr limits.</p>

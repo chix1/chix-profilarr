@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatBytes } from '$shared/utils/bytes';
 	import Tv from '@lucide/svelte/icons/tv';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Check from '@lucide/svelte/icons/check';
@@ -40,10 +41,7 @@
 
 	function formatSize(bytes: number): string {
 		if (!bytes) return '-';
-		const gb = bytes / (1024 * 1024 * 1024);
-		if (gb >= 1) return `${gb.toFixed(1)} GB`;
-		const mb = bytes / (1024 * 1024);
-		return `${mb.toFixed(0)} MB`;
+		return formatBytes(bytes);
 	}
 
 	// Episode detail modal
@@ -192,13 +190,13 @@
 		{/if}
 		{#if visibleFields.has('status') && series.status}
 			{#if series.status === 'continuing'}
-				<Label variant="success" size="sm"
-					><svelte:component this={Play} size={12} /> Continuing</Label
-				>
+				<Label variant="success" size="sm">
+					<svelte:component this={Play} size={12} /> Continuing
+				</Label>
 			{:else if series.status === 'ended'}
-				<Label variant="secondary" size="sm"
-					><svelte:component this={Square} size={12} /> Ended</Label
-				>
+				<Label variant="secondary" size="sm">
+					<svelte:component this={Square} size={12} /> Ended
+				</Label>
 			{:else if series.status === 'upcoming'}
 				<Label variant="info" size="sm"><svelte:component this={Clock} size={12} /> Upcoming</Label>
 			{:else}
@@ -236,9 +234,9 @@
 					<Users size={12} class="flex-shrink-0" />
 					<span class="truncate font-mono">{primaryReleaseGroup(groups, highlightGroups)}</span>
 					{#if groups.length > 1}
-						<span class="flex-shrink-0 font-mono text-neutral-400 dark:text-neutral-500"
-							>+{groups.length - 1}</span
-						>
+						<span class="flex-shrink-0 font-mono text-neutral-400 dark:text-neutral-500">
+							+{groups.length - 1}
+						</span>
 					{/if}
 				</span>
 			</Tooltip>
@@ -261,39 +259,39 @@
 			<span class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
 				<Calendar size={12} />
 				<span>Added:</span>
-				<span class="font-mono"
-					><DateTime
+				<span class="font-mono">
+					<DateTime
 						value={series.dateAdded}
 						date
 						options={{ month: 'short', day: 'numeric', year: 'numeric' }}
-					/></span
-				>
+					/>
+				</span>
 			</span>
 		{/if}
 		{#if visibleFields.has('firstAired')}
 			<span class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
 				<Calendar size={12} />
 				<span>Premiere:</span>
-				<span class="font-mono"
-					><DateTime
+				<span class="font-mono">
+					<DateTime
 						value={series.firstAired}
 						date
 						options={{ month: 'short', day: 'numeric', year: 'numeric' }}
-					/></span
-				>
+					/>
+				</span>
 			</span>
 		{/if}
 		{#if visibleFields.has('previousAiring')}
 			<span class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
 				<Calendar size={12} />
 				<span>Latest aired:</span>
-				<span class="font-mono"
-					><DateTime
+				<span class="font-mono">
+					<DateTime
 						value={series.previousAiring}
 						date
 						options={{ month: 'short', day: 'numeric', year: 'numeric' }}
-					/></span
-				>
+					/>
+				</span>
 			</span>
 		{/if}
 	</div>
@@ -364,9 +362,9 @@
 												/>
 											</div>
 										{:else}
-											<span class="flex-shrink-0 text-xs text-neutral-400 dark:text-neutral-500"
-												>Missing</span
-											>
+											<span class="flex-shrink-0 text-xs text-neutral-400 dark:text-neutral-500">
+												Missing
+											</span>
 										{/if}
 									</div>
 									<!-- Filename -->

@@ -9,16 +9,17 @@ based on v2.3.1. AGPL-3.0. Modifications by Chix-Profilarr contributors, 2026-12
 [Adaptive Quality baseline](docs/chix/ADAPTIVE.md) ·
 [Backup and upstream merges](docs/chix/UPGRADING.md) · [Changes](CHANGELOG.md)
 
-Chix adds **Automation** to each Radarr and Sonarr instance. Use Dynamic
-Profiles for rule previews, Subtitle Protection for external sidecars and
-Storage Overview for candidate-specific searches. Existing profile authoring,
-PCDs, sync and login stay in Profilarr. Arr handles media downloads and imports.
+Chix adds **Automation** to each Radarr and Sonarr instance. **Dynamic Profiles**
+assigns Quality Profiles by rule, with the editable Adaptive Quality baseline.
+**Storage Overview** is a read-only report of library size and estimated storage
+per tier. Existing profile authoring, PCDs, sync and login stay in Profilarr.
+Chix never searches, downloads or touches media files; Arr does that work.
 
 **Development build.** All new automation starts off. Test on disposable data
-and verify the backup catalog before enabling replacements. The default
-[Compose file](compose.chix.yml) pulls only `ghcr.io/chix1/chix-profilarr:dev`
-and mounts media read-only. See the [Unraid guide](docs/chix/UNRAID.md) for
-mounts, source builds and optional parser-based testing tools.
+first. The default [Compose file](compose.chix.yml) pulls only
+`ghcr.io/chix1/chix-profilarr:dev` and needs only `/config`. See the
+[Unraid guide](docs/chix/UNRAID.md) for source builds and optional parser-based
+testing tools.
 
 ```sh
 docker compose -f compose.chix.yml up -d --wait

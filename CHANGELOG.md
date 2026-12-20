@@ -1,5 +1,23 @@
 # Chix-Profilarr changelog
 
+## Baseline 2 and cleanup · 2026-12-20
+
+- Tiers default to community Quality Profiles: Dumpstarr `Movies 2160p` and `TV 2160p`,
+  Dictionarry `2160p Efficient`, `1080p Efficient` and `1080p Compact`. Identified by database
+  repository and exact name, stored as stable IDs, overridable, with `Missing database` and
+  `Missing quality profile` states. Profile contents stay owned by the databases.
+- Removed twelve TMDB keywords that never resolved, including from existing installations
+  unless edited or verified.
+- **Removed Subtitle Protection** completely: backups, restores, catalog, watcher, import
+  events endpoint and API permission, Bazarr adapter, upgrade gate, settings, ffmpeg and the
+  `/subtitle-backup` volume. Its database tables are dropped; files on disk are not touched.
+- **Removed Storage replacement**: release inspection, approved and automatic replacements,
+  their settings and quotas. Storage Overview is read only and now shows the Dynamic Profiles
+  estimate. Chix no longer needs a media mount.
+- Sizes are shown in decimal units with up to two decimals, such as 31.81 TB, everywhere,
+  with exact bytes on hover.
+- The Chix attribution follows the theme and sits above the Profilarr information box.
+
 ## Adaptive Quality v1 in Dynamic Profiles · 2026-12-19
 
 - The Chix – Adaptive Quality v1 baseline is now a set of ordinary, editable Dynamic Profiles

@@ -110,10 +110,7 @@
 <section>
 	<h2>Scheduling and exclusions</h2>
 	<div class="options">
-		<Toggle
-			bind:checked={config.enabled}
-			label="Enable profile and replacement actions for this instance"
-		/>
+		<Toggle bind:checked={config.enabled} label="Enable profile changes for this instance" />
 		<Toggle bind:checked={config.scheduled} label="Apply profile rules on schedule" />
 	</div>
 	<div class="gridform">

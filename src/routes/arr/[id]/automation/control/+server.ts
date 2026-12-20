@@ -18,18 +18,14 @@ import {
 import { library, connect } from '$lib/server/chix/library.ts';
 import { preview, assign, summary, type Approval } from '$lib/server/chix/profiles.ts';
 import { enrich } from '$lib/server/chix/providers.ts';
-import { scan } from '$lib/server/chix/protection.ts';
-import { prune, restore, type Version } from '$lib/server/chix/subtitles.ts';
-import { roots } from '$lib/server/chix/files.ts';
-import { Bazarr } from '$lib/server/chix/bazarr.ts';
-import { search, replace, limit } from '$lib/server/chix/replacement.ts';
 import { scheduleChix } from '$jobs/chixSchedule.ts';
-import { validate } from '$shared/chix/settings.ts';
+import { validate, type Settings } from '$shared/chix/settings.ts';
 import { verifyCatalog } from '$lib/server/chix/metadata.ts';
 import { classifyLibrary, identityOf } from '$lib/server/chix/classification.ts';
 import { explain } from '$shared/chix/rules.ts';
 import { visuals, type Visual } from '$shared/chix/classification.ts';
 import { state } from '$lib/server/chix/store.ts';
+import { effective, persistTiers, resolveTiers } from '$lib/server/chix/tiers.ts';
 
 export const POST: RequestHandler = async ({ request, params, url }) => {
 	if (
@@ -45,16 +41,12 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 		const raw = await request.text();
 		ensure(raw.length < 1000000, 'Selection too large.');
 		const body = JSON.parse(raw);
-		const { action, revision, item, season, confirmed } = body;
+		const { action, revision, item, confirmed } = body;
 		const result = (notice = '', data: Record<string, unknown> = {}) =>
 			json(
 				{
 					notice,
-					panel: dashboard(
-						id,
-						String(body.term ?? '').slice(0, 180),
-						Math.min(1e7, Math.max(0, Number(body.offset) || 0))
-					),
+					panel: dashboard(id),
 					...data
 				},
 				{ headers: { 'cache-control': 'no-store' } }
@@ -127,11 +119,7 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 					}${report.genres.length ? ' · Genre differences: ' + report.genres.join(', ') : ' · Genre IDs match TMDB'}`
 				);
 			}
-			if (action === 'bazarr') {
-				await new Bazarr(s, secrets.bazarr).test();
-				return result('Bazarr connected');
-			}
-			const safe = ['profiles', 'preview', 'search', 'explain'].includes(action);
+			const safe = ['profiles', 'preview', 'explain'].includes(action);
 			ensure(safe || confirmed === true, 'Confirmation required.');
 			ensure(safe || !paused(), 'Automation paused.');
 			if (action === 'lock') {
@@ -152,22 +140,20 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 				finish(row.id, 'dismissed', 'Manually acknowledged after checking Arr.');
 				return result('Slot released');
 			}
-			if (action === 'pin') {
-				db.execute(
-					"UPDATE chix_versions SET pinned=1,origin='manual' WHERE instance=? AND id=?",
-					id,
-					body.version
-				);
-				return result('Version marked as manually corrected');
-			}
-			if (action === 'prune')
-				return result(`Removed ${await prune(id, s, await roots())} old versions`);
 			const client = connect(a);
 			try {
-				if (action === 'profiles')
-					return result('', {
-						profiles: (await client.getQualityProfiles()).map((p) => ({ id: p.id, name: p.name }))
+				if (action === 'profiles') {
+					const profiles = (await client.getQualityProfiles()).map((p) => ({
+						id: p.id,
+						name: p.name
+					}));
+					// Default tier mappings become stable profile IDs once they resolve.
+					const saved = persistTiers(id, profiles);
+					return result(saved ? 'Default tier mappings applied' : '', {
+						profiles,
+						tiers: resolveTiers(id, settings(id).config.classification, profiles).status
 					});
+				}
 				if (action === 'preview') {
 					const draft = body.config ?? s;
 					ensure(validate(draft), 'Complete the rules and settings before preview.');
@@ -186,16 +172,17 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 				}
 				if (action === 'explain') {
 					ensure(Number.isSafeInteger(item) && item > 0, 'Select a title.');
-					const draft = body.config ?? s;
+					const draft: Settings = body.config ?? s;
 					ensure(validate(draft), 'Complete the rules and settings before preview.');
 					const lib = await library(a, client, s, false, item);
 					await enrich(id, lib.items, s, secrets, item, body.refresh === true);
 					const [row] = preview(id, lib, draft);
 					const t = lib.items[0];
-					const rules = draft.rules.map((r: (typeof draft.rules)[number]) =>
-						r.tier ? { ...r, target: draft.classification.tiers[r.tier].profile || -1 } : r
+					const c = effective(id, draft.classification, lib.profiles);
+					const rules = draft.rules.map((r) =>
+						r.tier ? { ...r, target: c.tiers[r.tier].profile || -1 } : r
 					);
-					const info = classifyLibrary(id, lib, draft.classification).get(t.id);
+					const info = classifyLibrary(id, lib, c).get(t.id);
 					return result('', {
 						detail: {
 							row,
@@ -206,39 +193,6 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 							trace: explain(t.facts, rules)
 						}
 					});
-				}
-				if (action === 'backup') {
-					const lib = await library(a, client, s, true);
-					const report = await scan(id, s, lib, true);
-					summarize(id, lib);
-					return result(`${report.files} media files checked · ${report.failures} failed`);
-				}
-				if (action === 'restore') {
-					const v = db.queryFirst<Version>(
-						'SELECT * FROM chix_versions WHERE instance=? AND id=?',
-						id,
-						body.version
-					);
-					ensure(v, 'Version missing.');
-					const old = JSON.parse(v.media);
-					const lib = await library(a, client, s, true, old.item);
-					const file = lib.items[0]?.files.find((f) => f.identity === v.identity);
-					ensure(file, 'Matching media no longer available.');
-					try {
-						await restore(
-							id,
-							s,
-							await roots(),
-							file,
-							v,
-							s.bazarrUrl ? new Bazarr(s, secrets.bazarr) : undefined,
-							true
-						);
-						return result('Restored. Check timing in Activity.');
-					} catch (e) {
-						history(id, lib.items[0], 'restore', 'failed', message(e));
-						throw e;
-					}
 				}
 				if (action === 'apply' || action === 'override') {
 					const choices: Approval[] = body.choices;
@@ -253,28 +207,6 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 					if (action === 'apply') await enrich(id, lib.items, s, secrets);
 					const changes = await assign(a, client, s, lib, choices, action === 'override');
 					return result(changes.slice(0, 10).join(' · ') || 'No changes');
-				}
-				ensure(Number.isSafeInteger(item) && item > 0, 'Select a title.');
-				if (action === 'search') {
-					const lib = await library(a, client, s, true, item),
-						t = lib.items[0];
-					ensure(t.id === item, 'Invalid title.');
-					const p = lib.profiles.find((p) => p.id === t.current);
-					ensure(p, 'Unknown current profile.');
-					const { offers, reasons } = await search(id, client, t, p, s, season);
-					return result(`${offers.length} eligible releases`, {
-						offers: offers.slice(0, 30).map((o) => o.offer),
-						reasons,
-						blocked: limit(id, t, s)
-					});
-				}
-				if (action === 'replace') {
-					ensure(
-						typeof body.token === 'string' && body.token.length === 64,
-						'Select an approved candidate.'
-					);
-					await replace(a, client, s, item, season, body.token);
-					return result('Submitted to Arr. Import pending.');
 				}
 				return new Response(null, { status: 400 });
 			} finally {

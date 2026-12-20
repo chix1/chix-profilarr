@@ -2,7 +2,7 @@ import { db } from '$db/db.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { budget, paused, settings, state, put, type Entry } from './store.ts';
 import type { Library } from './library.ts';
-import type { Version } from './subtitles.ts';
+import type { summary } from './profiles.ts';
 
 export function stats(lib: Library) {
 	const groups: Record<string, Map<string, number>> = {
@@ -53,32 +53,11 @@ export function summarize(id: number, lib: Library) {
 	put(id, 'storage', result);
 	return result;
 }
-export function dashboard(id: number, term = '', offset = 0) {
+export function dashboard(id: number) {
 	const { config, secrets, revision } = settings(id);
 	const events = db.query<Omit<Entry, 'payload'>>(
 		`SELECT id,item,title,kind,status,time,detail,previous,target,saved FROM chix_history WHERE instance=?
  ORDER BY (status IN ('pending','uncertain','submitted')) DESC,id DESC LIMIT 200`,
-		id
-	);
-	const saved = db.queryFirst<{ bytes: number }>(
-		"SELECT COALESCE(SUM(saved),0.0) bytes FROM chix_history WHERE instance=? AND status='confirmed' AND kind='replacement'",
-		id
-	)!.bytes;
-	const catalog = db.query<Omit<Version, 'media'>>(
-		`SELECT id,identity,file,name,language,flags,ext,digest,bytes,time,origin,sync,pinned FROM chix_versions
- WHERE instance=? AND (instr(lower(name),lower(?)) OR instr(identity,?)) ORDER BY id DESC LIMIT 51 OFFSET ?`,
-		id,
-		term,
-		term,
-		offset
-	);
-	const health = db.queryFirst<{ files: number; bytes: number; versions: number }>(
-		`SELECT count(*) files,coalesce(sum(bytes),0.0) bytes,coalesce(sum(n),0) versions
- FROM (SELECT digest,MAX(bytes) bytes,COUNT(*) n FROM chix_versions WHERE instance=? GROUP BY digest)`,
-		id
-	)!;
-	const warnings = db.query<{ identity: string; status: string }>(
-		"SELECT identity,status FROM chix_media WHERE instance=? AND status IN ('failed','review','retry','settling') ORDER BY since DESC LIMIT 50",
 		id
 	);
 	const instances = arrInstancesQueries
@@ -92,18 +71,17 @@ export function dashboard(id: number, term = '', offset = 0) {
 		config,
 		revision,
 		paused: paused(),
-		hasBazarr: !!secrets.bazarr,
 		hasTautulli: !!secrets.tautulli,
 		hasTMDB: !!secrets.tmdb,
 		events,
-		catalog,
-		health,
-		warnings,
-		saved,
 		instances,
 		storage: state<ReturnType<typeof stats> | null>(id, 'storage', null),
-		scan: state<{ files: number; failures: number; time: number } | null>(id, 'scan', null),
-		watch: config.watch ? state(id, 'watch', 'Waiting') : 'Off',
+		/** Last saved Dynamic Profiles evaluation. Estimates only, never actual file sizes. */
+		estimate: state<(ReturnType<typeof summary> & { time: number }) | null>(
+			id,
+			'dynamic:summary',
+			null
+		),
 		copies: state<{ name: string; time: number }[]>(id, 'dynamic:copies', []).map(
 			({ name, time }) => ({ name, time })
 		),
@@ -113,8 +91,6 @@ export function dashboard(id: number, term = '', offset = 0) {
 			null
 		),
 		lastEvaluation: state<number | null>(id, 'stability:lastEvaluation', null),
-		changes: budget(id, 'profile'),
-		searches: budget(id, 'search'),
-		replacements: budget(id, 'replacement')
+		changes: budget(id, 'profile')
 	};
 }

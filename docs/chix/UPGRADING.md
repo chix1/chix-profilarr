@@ -3,15 +3,12 @@
 ## Before changing versions
 
 Pause Chix actions in Automation, check active Arr downloads and wait for imports.
-Stop the app before copying `/config` and `/subtitle-backup` as a matched pair.
-Snapshot both at the same time and store the copy off the server. Preserve file
-ownership and access restrictions. Keep a separate backup of the media library
-if you need video rollback. The subtitle vault contains no video.
+Stop the app before copying `/config`. Store the copy off the server. Preserve
+file ownership and access restrictions.
 
 A local Profilarr backup includes the SQLite catalog and credentials. Web downloads
 sanitized for sharing remove the Chix tables including provider secrets, paths and
-history. Neither kind of configuration archive contains the external checksum
-objects. Treat all local backups as confidential.
+history. Treat all local backups as confidential.
 
 For an existing Profilarr v2 installation, begin with a copy of the configuration.
 Never point two containers at the same writable database. Retain the old image,
@@ -24,7 +21,7 @@ copy with isolated Arr endpoints before switching production over.
 To update an installation built from source, fast-forward the deployment checkout
 to the reviewed revision, export `CHIX_IMAGE=chix-profilarr:local` and set `CHIX_COMMIT` to its full commit hash, rebuild with
 `docker compose -p chix-dev -f compose.chix.yml -f compose.dev.yml up -d --build --wait chix` and verify health, login,
-the catalog and preview. To roll back, stop the new services, restore the matched
+and preview. To roll back, stop the new services, restore the matched
 pre-upgrade snapshot and start the corresponding older app and any optional parser. Reconcile
 Arr separately. A database rollback does not undo remote actions.
 
@@ -79,12 +76,12 @@ Manual validation without publishing also pulls the public `:dev` app and
 runs the disposable library test without a parser. Branch pushes and pull requests test
 without publishing. A manual Chix validation run on `main` with `publish_dev`
 enabled runs the unit suite, browser checks and a disposable library against
-real Radarr, Sonarr and Bazarr containers. Only after success does the separate
+real Radarr and Sonarr containers. Only after success does the separate
 publish job load the tested images, push both `:dev` tags and compare the pulled
 image IDs to the originals. Find the digests in the run summary. The live test
 uses synthetic files, public metadata, disabled searches and no download client.
-It exercises profile changes and reversal, Swedish sidecar recovery and Bazarr
-indexing. Subtitle timing and real downloads require separate verification.
+It exercises profile changes and reversal and the baseline classification.
+Real downloads require separate verification.
 
 The separate `chix-vMAJOR.MINOR.PATCH` release path in
 [Chix validation](../../.github/workflows/chix.yml) requires both tests and container

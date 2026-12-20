@@ -112,7 +112,6 @@ RUN apk add --no-cache \
     curl \
     su-exec \
     ca-certificates \
-    ffmpeg \
     sqlite-libs \
     bash \
     shadow \
@@ -161,7 +160,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD curl -sf http://localhost:${PORT}/api/v1/health || exit 1
 
 # Volume for persistent data
-VOLUME /config /subtitle-backup
+VOLUME /config
 
 # Tini runs as PID 1 to forward signals and reap orphaned child processes.
 # The entrypoint handles PUID/PGID/UMASK, then drops privileges and runs the app.

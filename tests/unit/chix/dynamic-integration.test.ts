@@ -4,6 +4,7 @@ import { fromArr, refreshTmdb, requestTmdb } from '$lib/server/chix/metadata.ts'
 import { db } from '$db/db.ts';
 import { runMigrations, loadMigrations } from '$db/migrations.ts';
 import { schema } from '$lib/server/chix/schema.ts';
+import { persistTiers, resolveTiers } from '$lib/server/chix/tiers.ts';
 import { preview, assign, summary } from '$lib/server/chix/profiles.ts';
 import { cached, put, save, settings, state } from '$lib/server/chix/store.ts';
 import type { Arr, Library } from '$lib/server/chix/library.ts';
@@ -255,4 +256,77 @@ Deno.test('first load seeds the baseline once and carries over the earlier adapt
 		save(id, own, {}, 0, true);
 		assertEquals(settings(id).config.rules, [], 'saved rules are never overwritten');
 	}, true)
+);
+
+Deno.test(
+	'tiers default to database profiles by repository and exact name, never a substitute',
+	() =>
+		temp(async () => {
+			await runMigrations(loadMigrations());
+			db.exec(schema);
+			const add = (name: string, url: string) => {
+				db.execute(
+					`INSERT INTO database_instances(uuid,name,repository_url,local_path,sync_strategy,auto_pull,enabled)
+ VALUES(?,?,?,?,0,0,1)`,
+					crypto.randomUUID(),
+					name,
+					url,
+					'/tmp/' + name
+				);
+				return db.queryFirst<{ id: number }>(
+					'SELECT id FROM database_instances WHERE name=?',
+					name
+				)!.id;
+			};
+			db.execute(
+				"INSERT INTO arr_instances(name,type,url,api_key) VALUES('Movies','radarr','http://test.invalid','fixture')"
+			);
+			const id = db.queryFirst<{ id: number }>('SELECT id FROM arr_instances')!.id;
+			const c = settings(id).config.classification;
+			const arr = [
+				{ id: 11, name: '1080p Efficient' },
+				{ id: 12, name: '1080p Compact' },
+				{ id: 13, name: 'Movies 2160p' }
+			];
+			let { status } = resolveTiers(id, c, arr);
+			assert(status.movie_standard!.label.startsWith('Missing database · Dictionarry'));
+			const dictionarry = add('My profiles', 'https://github.com/Dictionarry-Hub/database.git');
+			({ status } = resolveTiers(id, c, arr));
+			assertEquals(
+				status.movie_standard!.state,
+				'missing-profile',
+				'linked but not selected for sync'
+			);
+			const select = (database: number, name: string) =>
+				db.execute(
+					'INSERT INTO arr_sync_quality_profiles(instance_id,database_id,profile_name) VALUES(?,?,?)',
+					id,
+					database,
+					name
+				);
+			select(dictionarry, '1080p Efficient');
+			select(dictionarry, '1080p Compact');
+			// A same-named profile from another database is never used.
+			const other = add('Other', 'https://github.com/someone/profiles');
+			select(other, 'Movies 2160p');
+			const result = resolveTiers(id, c, arr);
+			assertEquals(result.resolved, { movie_standard: 11, movie_compact: 12 });
+			assertEquals(result.status.movie_cinematic!.state, 'missing-database');
+			assertEquals(result.status.movie_premium!.state, 'missing-profile');
+			assert(persistTiers(id, arr));
+			const saved = settings(id).config.classification;
+			assertEquals(
+				[saved.tiers.movie_standard.profile, saved.tiers.movie_compact.profile],
+				[11, 12]
+			);
+			assertEquals(resolveTiers(id, saved, arr).status.movie_standard!.state, 'mapped');
+			assert(!persistTiers(id, arr), 'stable once stored');
+			// A user override wins over the default.
+			saved.tiers.movie_compact.profile = 11;
+			assertEquals(resolveTiers(id, saved, arr).status.movie_compact, {
+				state: 'mapped',
+				label: '1080p Efficient',
+				profile: 11
+			});
+		}, true)
 );

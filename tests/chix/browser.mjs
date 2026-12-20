@@ -1,4 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:16868';
@@ -31,55 +30,47 @@ try {
 	await button('Add rule').click();
 	await page.getByLabel('Target', { exact: true }).first().selectOption({ label: 'Economy' });
 	await page.getByLabel('Value', { exact: true }).first().fill('Drama');
-	await page.getByRole('switch', { name: /Enable profile and replacement actions/ }).click();
+	await page.getByRole('switch', { name: /Enable profile changes for this instance/ }).click();
 	await button('Save settings').click();
 	await page.getByText('Settings saved', { exact: true }).waitFor();
 	await button('Preview').first().click();
 	await page.locator('article strong').filter({ hasText: 'Paper Moon Fixture' }).waitFor();
 	await page.getByText('HD → Economy').waitFor();
-	await page.getByText('Metadata and manual actions').click();
-	await button('Inspect releases').click();
-	await page.getByText('Approved HEVC fixture', { exact: true }).waitFor();
 	await button('Select eligible page').click();
 	await button('Apply selected (1)').click();
 	await page.getByText(/Paper Moon Fixture · assigned/).waitFor();
 	await button('Refresh from Arr').click();
 	await page.getByText('Economy → Economy').waitFor();
-	await button('Subtitle Protection').click();
-	await page.getByText('Backup catalog').waitFor();
-	// Audio-only RIFF header in a disposable probe fixture. No encoding or real media.
-	const media = process.env.CHIX_MEDIA;
-	assert.equal(media, process.env.RUNNER_TEMP + '/chix-media');
-	const stub = Buffer.from(
-		'524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000',
-		'hex'
-	);
-	const subtitle = '1\n00:00:00,000 --> 00:00:01,000\nHej!\n';
-	const create = (name, data) => writeFile(media + '/' + name, data, { flag: 'wx' });
-	await create('Movie.mkv', stub);
-	await create('Movie.sv.srt', subtitle);
-	await button('Back up library').click();
-	await page.getByText('Movie.sv.srt', { exact: true }).waitFor();
-	await create('Imported.mkv', stub);
-	await button('Restore').click();
-	await page.getByText('Restored. Check timing in Activity.', { exact: true }).waitFor();
-	assert.equal(await readFile(media + '/Imported.sv.srt', 'utf8'), subtitle);
-	console.log('Verified mounted subtitle backup, ffprobe and renamed sidecar restore.');
+	assert.equal(await button('Subtitle Protection').count(), 0, 'Subtitle Protection is removed');
+	assert.equal(await button('Inspect releases').count(), 0, 'replacement is removed');
 	await button('Storage Overview').click();
-	await page.getByText('Confirmed savings').waitFor();
+	await page.getByRole('heading', { name: 'Storage Overview', exact: true }).waitFor();
+	assert.equal(await page.getByText('Confirmed savings').count(), 0);
+	// Sizes use human-readable decimal units: the 28 GB fixture file.
+	await page.getByText('28 GB', { exact: true }).first().waitFor();
+	const link = page.getByRole('link', { name: 'Chix-Profilarr · Unofficial · Source (AGPL-3.0)' });
+	assert.equal(await link.count(), 1);
+	assert.notEqual(
+		await link.evaluate((e) => getComputedStyle(e).color),
+		'rgb(0, 0, 0)',
+		'attribution follows the theme'
+	);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await button('Activity').click();
 	await page.getByText(/applied · Rule 1/).waitFor();
 	console.log(
-		'Verified rules, preview, candidate inspection, one approved edit, backup and storage views, and mobile activity.'
+		'Verified rules, preview, one approved edit, read-only storage view, attribution and mobile activity.'
 	);
 	await page.setViewportSize({ width: 1500, height: 1000 });
 	await button('Dynamic Profiles').click();
 	await button('Tiers').click();
 	await page.getByRole('heading', { name: 'Tiers', exact: true }).waitFor();
-	await page.getByLabel('Quality Profile', { exact: true }).first().selectOption({ label: 'Economy' });
+	await page
+		.getByLabel('Quality Profile', { exact: true })
+		.first()
+		.selectOption({ label: 'Economy' });
 	await button('Visual Class').click();
-	await page.getByText(/0 of 148 verified/).waitFor();
+	await page.getByText(/0 of 136 verified/).waitFor();
 	await button('Audience Class').click();
 	await page.getByRole('heading', { name: 'Regional vote adjustment', exact: true }).waitFor();
 	await button('Timing & stability').click();
@@ -89,7 +80,13 @@ try {
 	await page.reload();
 	await button('Tiers').click();
 	assert.equal(
-		await page.getByLabel('Quality Profile', { exact: true }).first().locator('option:checked').textContent(),
+		(
+			await page
+				.getByLabel('Quality Profile', { exact: true })
+				.first()
+				.locator('option:checked')
+				.textContent()
+		)?.trim(),
 		'Economy'
 	);
 	await button('Preview changes').click();

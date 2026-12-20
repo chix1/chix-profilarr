@@ -9,6 +9,7 @@ import {
 	runtime,
 	stabilize,
 	tierKeys,
+	upgradeClassification,
 	validateClassification,
 	visual,
 	type Classification,
@@ -421,7 +422,7 @@ Deno.test('seeded settings validate and baseline management keeps instance data'
 	for (const kind of ['movie', 'tv'] as const) {
 		const s = { ...structuredClone(defaults), rules: baselineRules(kind) };
 		assert(validate(s), kind);
-		assert(!s.enabled && !s.scheduled && !s.autoReplace, 'automation stays off');
+		assert(!s.enabled && !s.scheduled, 'automation stays off');
 	}
 	const c = mapped();
 	c.overrides['tmdb:1'] = 'HIGH';
@@ -474,4 +475,70 @@ Deno.test('local evaluation handles 10000 movies and 100000 ordinary episodes', 
 		);
 		assertEquals([r.hours, r.tier], [75, 'tv_standard']);
 	}
+});
+
+Deno.test('baseline 2 drops the twelve unresolved keywords and keeps user entries', () => {
+	const retired = [
+		'interstellar travel',
+		'interplanetary travel',
+		'galactic war',
+		'magical world',
+		'mythological creature',
+		'superpowers',
+		'superhero universe',
+		'powered armor',
+		'large scale battle',
+		'deep sea exploration',
+		'ocean life',
+		'situation comedy'
+	];
+	const seed = classificationDefaults();
+	assertEquals(seed.baseline, 2);
+	assertEquals(seed.keywords.length, 136);
+	assert(!seed.keywords.some((k) => retired.includes(k.name)), 'not in the seed');
+	assert(
+		!resetToBaseline('movie', seed).classification.keywords.some((k) => retired.includes(k.name))
+	);
+	assertEquals(seed.tiers.movie_cinematic.source, {
+		database: 'dumpstarr',
+		profile: 'Movies 2160p'
+	});
+	assertEquals(seed.tiers.tv_compact.source, { database: 'dictionarry', profile: '1080p Compact' });
+	// A baseline 1 installation: the shipped entries, one edited, one verified, one own keyword.
+	const old = structuredClone(seed) as Classification;
+	old.baseline = 1;
+	for (const t of Object.values(old.tiers)) delete t.source;
+	const shipped = (name: string, group: string, level: 'high' | 'strongLow', genres: number[]) => ({
+		name,
+		group,
+		level,
+		genres
+	});
+	old.keywords.push(
+		shipped('galactic war', 'Space', 'high', [10759, 12, 28, 10765, 878]),
+		shipped('ocean life', 'Nature', 'high', [99, 12, 10759]),
+		shipped('situation comedy', 'Strong Low', 'strongLow', []),
+		{ ...shipped('superpowers', 'Superheroes', 'high', [28]), group: 'Mine' },
+		{
+			...shipped('powered armor', 'Superheroes', 'high', [28, 12, 14, 878, 16, 10759, 10765]),
+			id: 9,
+			verified: 'x'
+		},
+		shipped('my keyword', 'Custom', 'high', [])
+	);
+	old.tiers.movie_premium.profile = 4;
+	const upgraded = upgradeClassification(old);
+	const names = upgraded.keywords.map((k) => k.name);
+	assert(!names.includes('galactic war') && !names.includes('ocean life'));
+	assert(!names.includes('situation comedy'));
+	assert(names.includes('superpowers'), 'edited entry kept');
+	assert(names.includes('powered armor'), 'verified entry kept');
+	assert(names.includes('my keyword'), 'own keyword kept');
+	assertEquals(upgraded.tiers.movie_premium.profile, 4, 'mapping kept');
+	assertEquals(upgraded.tiers.movie_premium.source, seed.tiers.movie_premium.source);
+	assertEquals(upgradeClassification(upgraded), upgraded, 'idempotent');
+	assert(validateClassification(upgraded));
+	const noDefault = structuredClone(upgraded);
+	noDefault.tiers.tv_standard.source = null;
+	assertEquals(upgradeClassification(noDefault).tiers.tv_standard.source, null, 'opt-out kept');
 });

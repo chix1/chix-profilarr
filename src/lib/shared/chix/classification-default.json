@@ -1,6 +1,6 @@
 {
 	"version": 2,
-	"baseline": 1,
+	"baseline": 2,
 	"name": "Chix – Adaptive Quality v1",
 	"tiers": {
 		"movie_cinematic": {
@@ -10,7 +10,11 @@
 			"target": 6,
 			"max": 8,
 			"rank": 4,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dumpstarr",
+				"profile": "Movies 2160p"
+			}
 		},
 		"movie_premium": {
 			"name": "Movie – Premium",
@@ -19,7 +23,11 @@
 			"target": 3,
 			"max": 4,
 			"rank": 3,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dictionarry",
+				"profile": "2160p Efficient"
+			}
 		},
 		"movie_standard": {
 			"name": "Movie – Standard",
@@ -28,7 +36,11 @@
 			"target": 1.8,
 			"max": 2.5,
 			"rank": 2,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dictionarry",
+				"profile": "1080p Efficient"
+			}
 		},
 		"movie_compact": {
 			"name": "Movie – Compact",
@@ -37,7 +49,11 @@
 			"target": 1.2,
 			"max": 1.5,
 			"rank": 1,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dictionarry",
+				"profile": "1080p Compact"
+			}
 		},
 		"tv_cinematic": {
 			"name": "TV – Cinematic",
@@ -46,7 +62,11 @@
 			"target": 3,
 			"max": 4,
 			"rank": 3,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dumpstarr",
+				"profile": "TV 2160p"
+			}
 		},
 		"tv_standard": {
 			"name": "TV – Standard",
@@ -55,7 +75,11 @@
 			"target": 1.3,
 			"max": 1.8,
 			"rank": 2,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dictionarry",
+				"profile": "1080p Efficient"
+			}
 		},
 		"tv_compact": {
 			"name": "TV – Compact",
@@ -64,7 +88,11 @@
 			"target": 0.8,
 			"max": 1,
 			"rank": 1,
-			"profile": 0
+			"profile": 0,
+			"source": {
+				"database": "dictionarry",
+				"profile": "1080p Compact"
+			}
 		}
 	},
 	"genres": {
@@ -281,24 +309,6 @@
 			"genres": [878, 10765, 28, 12, 10759]
 		},
 		{
-			"name": "interstellar travel",
-			"group": "Space",
-			"level": "high",
-			"genres": [878, 10765, 28, 12, 10759]
-		},
-		{
-			"name": "interplanetary travel",
-			"group": "Space",
-			"level": "high",
-			"genres": [878, 10765, 28, 12, 10759]
-		},
-		{
-			"name": "galactic war",
-			"group": "Space",
-			"level": "high",
-			"genres": [878, 10765, 28, 12, 10759]
-		},
-		{
 			"name": "space colony",
 			"group": "Space",
 			"level": "high",
@@ -359,19 +369,7 @@
 			"genres": [14, 10765, 12, 10759, 16]
 		},
 		{
-			"name": "magical world",
-			"group": "Fantasy",
-			"level": "high",
-			"genres": [14, 10765, 12, 10759, 16]
-		},
-		{
 			"name": "mythical creature",
-			"group": "Fantasy",
-			"level": "high",
-			"genres": [14, 10765, 12, 10759, 16]
-		},
-		{
-			"name": "mythological creature",
 			"group": "Fantasy",
 			"level": "high",
 			"genres": [14, 10765, 12, 10759, 16]
@@ -437,12 +435,6 @@
 			"genres": [28, 12, 14, 878, 16, 10759, 10765]
 		},
 		{
-			"name": "superpowers",
-			"group": "Superheroes",
-			"level": "high",
-			"genres": [28, 12, 14, 878, 16, 10759, 10765]
-		},
-		{
 			"name": "superhuman",
 			"group": "Superheroes",
 			"level": "high",
@@ -461,19 +453,7 @@
 			"genres": [28, 12, 14, 878, 16, 10759, 10765]
 		},
 		{
-			"name": "superhero universe",
-			"group": "Superheroes",
-			"level": "high",
-			"genres": [28, 12, 14, 878, 16, 10759, 10765]
-		},
-		{
 			"name": "mutant",
-			"group": "Superheroes",
-			"level": "high",
-			"genres": [28, 12, 14, 878, 16, 10759, 10765]
-		},
-		{
-			"name": "powered armor",
 			"group": "Superheroes",
 			"level": "high",
 			"genres": [28, 12, 14, 878, 16, 10759, 10765]
@@ -599,12 +579,6 @@
 			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
 		},
 		{
-			"name": "large scale battle",
-			"group": "Action",
-			"level": "high",
-			"genres": [28, 12, 10752, 878, 53, 27, 10759, 10765, 10768]
-		},
-		{
 			"name": "wildlife",
 			"group": "Nature",
 			"level": "high",
@@ -665,19 +639,7 @@
 			"genres": [99, 12, 10759]
 		},
 		{
-			"name": "deep sea exploration",
-			"group": "Nature",
-			"level": "high",
-			"genres": [99, 12, 10759]
-		},
-		{
 			"name": "coral reef",
-			"group": "Nature",
-			"level": "high",
-			"genres": [99, 12, 10759]
-		},
-		{
-			"name": "ocean life",
 			"group": "Nature",
 			"level": "high",
 			"genres": [99, 12, 10759]
@@ -972,12 +934,6 @@
 		},
 		{
 			"name": "sitcom",
-			"group": "Strong Low",
-			"level": "strongLow",
-			"genres": []
-		},
-		{
-			"name": "situation comedy",
 			"group": "Strong Low",
 			"level": "strongLow",
 			"genres": []

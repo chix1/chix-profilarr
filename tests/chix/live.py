@@ -16,20 +16,18 @@ if os.getenv('GITHUB_ACTIONS') != 'true' or not __debug__:
     raise SystemExit('Run only on a fresh GitHub-hosted CI runner with assertions enabled.')
 base = Path(tempfile.mkdtemp(prefix='chix-live-', dir=os.environ['RUNNER_TEMP']))
 media = base / 'media'
-ports = {'radarr': 7878, 'sonarr': 8989, 'bazarr': 6767}
+ports = {'radarr': 7878, 'sonarr': 8989}
 digests = {
     'radarr': '07d984c203ea7f124d7382cf8155b3a84737f2d7877447259c9d20b69702d994',
-    'bazarr': 'eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb',
     'sonarr': 'b1741c12b620ed9345bafd5b0266c28ac8c44b46a3ee8548ab0f15c501d54156',
 }
 keys = {name: secrets.token_hex(16) for name in ports}
 origin = 'http://127.0.0.1:16869'
 project = 'live' + secrets.token_hex(5)
 dc = ['docker', 'compose', '-p', project, '-f', 'compose.chix.yml']
-os.environ.update(AUTH='off', WEBUI_PORT='127.0.0.1:16869', CHIX_ACCESS='rw',
-                  PUID=str(os.getuid()), PGID=str(os.getgid()), CHIX_MEDIA=str(media),
-                  CHIX_CONFIG=str(base/'app'), CHIX_BACKUPS=str(base/'backup'))
-for name in ['media', 'app', 'backup', *ports]:
+os.environ.update(AUTH='off', WEBUI_PORT='127.0.0.1:16869',
+                  PUID=str(os.getuid()), PGID=str(os.getgid()), CHIX_CONFIG=str(base/'app'))
+for name in ['media', 'app', *ports]:
     (base / name).mkdir()
 
 
@@ -44,18 +42,10 @@ def service(name):
 def start(name):
     cfg = base / name
     port = ports[name]
-    if name == 'bazarr':
-        (cfg/'config').mkdir()
-        settings = {'general': {'use_sonarr': True, 'use_radarr': True},
-                    'auth': {'apikey': keys[name]}, 'analytics': {'enabled': False}}
-        for kind in ['radarr', 'sonarr']:
-            settings[kind] = {'ip': project+'-'+kind, 'port': ports[kind], 'apikey': keys[kind]}
-        (cfg/'config/config.yaml').write_text(json.dumps(settings))
-    else:
-        (cfg/'config.xml').write_text(
-            f'<Config><ApiKey>{keys[name]}</ApiKey><Port>{port}</Port>'
-            '<LogLevel>Debug</LogLevel><BindAddress>*</BindAddress><AuthenticationMethod>Forms</AuthenticationMethod>'
-            '<AnalyticsEnabled>False</AnalyticsEnabled></Config>')
+    (cfg/'config.xml').write_text(
+        f'<Config><ApiKey>{keys[name]}</ApiKey><Port>{port}</Port>'
+        '<LogLevel>Debug</LogLevel><BindAddress>*</BindAddress><AuthenticationMethod>Forms</AuthenticationMethod>'
+        '<AnalyticsEnabled>False</AnalyticsEnabled></Config>')
     image = 'lscr.io/linuxserver/'+name+'@sha256:'+digests[name]
     run('docker', 'run', '-d', '--name', project+'-'+name, '--network', project+'_default',
         '-p', f'127.0.0.1:{port}:{port}', '-e', 'PUID', '-e', 'PGID', '-e', 'TZ=Etc/UTC',
@@ -69,7 +59,7 @@ def api(name, path, data=None, method=None, form=False):
         url = origin + path
         headers.update({'Origin': origin, 'X-Chix': '1'})
     else:
-        url = f'http://127.0.0.1:{ports[name]}/api' + ('' if name == 'bazarr' else '/v3') + path
+        url = f'http://127.0.0.1:{ports[name]}/api/v3' + path
         headers['X-Api-Key'] = keys[name]
     raw = None
     if data is not None:
@@ -134,8 +124,6 @@ def seed(name):
     directory = media / root / title
     directory.mkdir(parents=True)
     avi(directory / (filename+'.avi'), 8160 if movie else 3480)
-    sidecar = directory / (filename+'.sv.srt')
-    sidecar.write_text('1\n00:00:00,000 --> 00:00:02,000\nHej världen!\n\n')
     status = wait(name, lambda: api(name, '/system/status'))
     print(name, status['version'])
     assert not api(name, '/downloadclient') and not api(name, '/indexer')
@@ -179,11 +167,11 @@ def seed(name):
     sizes = [f.get('size') for f in data]
     assert sizes == [expected], f'{name} expected one file of {expected} bytes, got {sizes}'
     print(name, 'scanned synthetic media')
-    return kind, item, profiles[0]['id'], profiles[1]['id'], sidecar
+    return kind, item, profiles[0]['id'], profiles[1]['id']
 
 
 def exercise(name, fixture):
-    kind, item, current, target, sidecar = fixture
+    kind, item, current, target = fixture
     api('chix', '/arr/new', {'name': name, 'type': name, 'url': service(name),
                              'api_key': keys[name]}, form=True)
     instance = next(i['id'] for i in api('chix', '/api/v1/arr') if i['name'] == name)
@@ -198,11 +186,10 @@ def exercise(name, fixture):
     seeded = config['rules']
     if local:
         assert [r['baseline'] for r in seeded][:2] == (['M02', 'M03'] if name == 'radarr' else ['T02', 'T03'])
-        assert not config['enabled'] and not config['scheduled'] and not config['autoReplace']
+        assert not config['enabled'] and not config['scheduled'] and 'autoReplace' not in config
     # The profile path below uses a plain fallback; the baseline is exercised afterwards.
-    config.update(enabled=True, fallback=target, bazarrUrl=service('bazarr'), sync=False, rules=[])
-    revision = control('save', config=config, keys={'bazarr': keys['bazarr']})['panel']['revision']
-    control('bazarr')
+    config.update(enabled=True, fallback=target, rules=[])
+    revision = control('save', config=config)['panel']['revision']
     row, = control('preview', fresh=True)['rows']
     print(name, 'preview', row['current'], row['target'], row['blocked'])
     assert row['current'] == current and row['target'] == target and not row['blocked']
@@ -226,19 +213,9 @@ def exercise(name, fixture):
     restored, = control('preview', fresh=True)['rows']
     verify_score(restored, 125)
     print(name, 'preview, profile update and rollback verified')
-    panel = control('backup')['panel']
-    print(name, 'backup', panel['scan'])
-    assert panel['scan']['failures'] == 0 and panel['scan']['files'] == 1
-    version, = panel['catalog']
-    assert version['language'] == 'sv'
-    original = sidecar.read_bytes()
-    sidecar.rename(base / (name+'.original.srt'))
-    panel = control('restore', version=version['id'])['panel']
-    print(name, 'restore activity', [(e['kind'], e['status']) for e in panel['events'][:4]])
-    assert sidecar.read_bytes() == original
-    assert not any(e['kind'] == 'sync' and e['status'] in ['retry','review'] for e in panel['events'])
     assert api(name, '/queue')['totalRecords'] == 0
-    print(name, 'verified Swedish backup, restore, Bazarr rescan and empty queue')
+    # No Chix action searches, downloads or touches media files.
+    assert not any(e['kind'] in ['search', 'replacement', 'backup', 'restore'] for e in control('status')['panel']['events'])
     if local:
         config = control('status')['panel']['config']
         config['rules'] = seeded
@@ -263,26 +240,13 @@ try:
     running = subprocess.check_output([*dc, 'ps', '--services', '--status', 'running'], text=True).split()
     assert running == ['chix'], running
     print('Verified single Chix service with no parser:', os.environ.get('CHIX_IMAGE', 'public :dev'))
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(start, ports))
         fixtures = dict(zip(['radarr', 'sonarr'], pool.map(seed, ['radarr', 'sonarr'])))
-    print('bazarr', wait('Bazarr', lambda: api('bazarr', '/system/status'))['data']['bazarr_version'])
     wait('Chix', lambda: api('chix', '/api/v1/health'))
     for name, fixture in fixtures.items():
-        movie = name == 'radarr'
-        endpoint = '/movies' if movie else '/series'
-        field = 'radarrid' if movie else 'seriesid'
-        item = fixture[1]
-        api('bazarr', endpoint, {field: item, 'action': 'sync'}, 'PATCH', form=True)
-        listing = '/movies?radarrid[]=' if movie else '/episodes?seriesid[]='
-        wait(name+' Bazarr import', lambda: api('bazarr', listing+str(item))['data'])
-        print(name, 'imported by Bazarr')
         exercise(name, fixture)
-        expected = '/data/media/'+fixture[-1].relative_to(media).as_posix()
-        wait(name+' Bazarr index', lambda: any(
-            sub.get('path') == expected for row in api('bazarr', listing+str(item))['data']
-            for sub in row.get('subtitles') or []), 60)
-    print('PASS: Chix with live Radarr, Sonarr and Bazarr containers')
+    print('PASS: Chix with live Radarr and Sonarr containers')
 finally:
     # Report only selected scan messages from this disposable library.
     if sys.exc_info()[0]:
