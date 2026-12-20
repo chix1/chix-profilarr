@@ -19,7 +19,7 @@ import { library, connect } from '$lib/server/chix/library.ts';
 import { preview, assign, summary, type Approval } from '$lib/server/chix/profiles.ts';
 import { enrich } from '$lib/server/chix/providers.ts';
 import { scheduleChix } from '$jobs/chixSchedule.ts';
-import { validate } from '$shared/chix/settings.ts';
+import { validate, type Settings } from '$shared/chix/settings.ts';
 import { verifyCatalog } from '$lib/server/chix/metadata.ts';
 import { classifyLibrary, identityOf } from '$lib/server/chix/classification.ts';
 import { explain } from '$shared/chix/rules.ts';
@@ -172,14 +172,14 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 				}
 				if (action === 'explain') {
 					ensure(Number.isSafeInteger(item) && item > 0, 'Select a title.');
-					const draft = body.config ?? s;
+					const draft: Settings = body.config ?? s;
 					ensure(validate(draft), 'Complete the rules and settings before preview.');
 					const lib = await library(a, client, s, false, item);
 					await enrich(id, lib.items, s, secrets, item, body.refresh === true);
 					const [row] = preview(id, lib, draft);
 					const t = lib.items[0];
 					const c = effective(id, draft.classification, lib.profiles);
-					const rules = draft.rules.map((r: (typeof draft.rules)[number]) =>
+					const rules = draft.rules.map((r) =>
 						r.tier ? { ...r, target: c.tiers[r.tier].profile || -1 } : r
 					);
 					const info = classifyLibrary(id, lib, c).get(t.id);
