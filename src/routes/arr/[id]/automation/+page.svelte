@@ -42,6 +42,7 @@
 		busy = false,
 		notice = '',
 		failed = false;
+	let sizeFilter = '';
 	let rows: Row[] = [],
 		selected: number[] = [],
 		filter = '',
@@ -60,6 +61,7 @@
 		(t) =>
 			(!changesOnly || t.current !== t.target) &&
 			(!direction || t.direction === direction) &&
+			(!sizeFilter || t.sizeBand === sizeFilter) &&
 			(!tierFilter || t.tier === tierFilter) &&
 			t.title.toLowerCase().includes(filter.toLowerCase())
 	);
@@ -175,6 +177,7 @@
 		const row = rows.find((r) => r.id === id);
 		if (!row) return;
 		filter = row.title;
+		sizeFilter = '';
 		changesOnly = false;
 		page = 0;
 		tab = 1;
@@ -336,6 +339,14 @@
 							.map(([k, n]) => `${k} ${n}`)
 							.join(' · ')} · Estimates use tier targets and are not actual file sizes.
 					</p>
+					<p class="text-sm">
+						Title budgets · {rows.filter((r) => r.sizeBand === 'above').length} above maximum ·
+						{rows.filter((r) => r.sizeBand === 'within').length} within range ·
+						{rows.filter((r) => r.sizeBand === 'below').length} below minimum ·
+						{rows.filter((r) => r.sizeBand === 'unknown').length} not measurable.
+						Series use total runtime and current storage across all episodes. Incomplete
+						series can appear small. These comparisons do not control downloads.
+					</p>
 				{/if}
 				{#if time}
 					<div class="options">
@@ -360,6 +371,21 @@
 							<option value="">All tiers</option>{#each tierNames as n}<option value={n}>
 									{n}
 								</option>{/each}
+						</NativeChoice>
+						<NativeChoice
+							label="Size against tier budget"
+							hideLabel
+							bind:value={sizeFilter}
+							on:change={() => {
+								page = 0;
+								selected = [];
+							}}
+						>
+							<option value="">All sizes</option>
+							<option value="above">Above maximum</option>
+							<option value="within">Within range</option>
+							<option value="below">Below minimum</option>
+							<option value="unknown">Not measurable</option>
 						</NativeChoice>
 						<FormInput
 							name="filter-titles"
@@ -434,6 +460,11 @@
 								<span title={typeof t.facts.sizeGB === 'number' ? gbTip(t.facts.sizeGB) : ''}>
 									{typeof t.facts.sizeGB === 'number' ? gb(t.facts.sizeGB) : 'Size unknown'}
 								</span>
+								{#if t.sizeBand === 'above'}
+									· Above maximum
+								{:else if t.sizeBand === 'below'}
+									· Below minimum
+								{/if}
 								{t.estimatedGB != null ? '· estimated ' + gb(t.estimatedGB) : ''} · Score {t.facts
 									.score ?? 'unknown'}
 							</p>
