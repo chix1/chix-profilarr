@@ -1,3 +1,4 @@
+import { sizeBand } from '$shared/chix/profileReview.ts';
 import { db } from '$db/db.ts';
 import { csv, decide } from '$shared/chix/rules.ts';
 import type { Settings } from '$shared/chix/settings.ts';
@@ -142,6 +143,13 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 			reason: decision.reason,
 			rule: decision.rule?.baseline ?? (lock ? 'Lock' : decision.rule ? decision.rule.name : ''),
 			tier: tier ? c.tiers[tier].name : undefined,
+			unmapped,
+			sizeBand: sizeBand(
+				t.facts.sizeGB,
+				info?.classified.hours,
+				tier ? c.tiers[tier] : undefined,
+				tier?.startsWith('movie_') ? c.maxMovieGB : undefined
+			),
 			blocked,
 			waiting: blocked || !confirmation ? '' : confirmation.waiting,
 			direction,
@@ -190,7 +198,7 @@ export function summary(rows: Row[]) {
 				r.waiting.startsWith('Insufficient') ||
 				r.warnings.length
 		).length,
-		unmapped: rows.filter((r) => r.blocked.startsWith('Unmapped tier')).length,
+		unmapped: rows.filter((r) => r.unmapped).length,
 		pending: rows.filter((r) => r.waiting.startsWith('Pending')).length
 	};
 }
