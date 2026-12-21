@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { profilePrerequisites } from '$shared/chix/profileReview.ts';
 	import type { PageData } from './$types';
 	import { onDestroy, onMount } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
@@ -100,12 +101,14 @@
 	$: anyDirty = qualityProfilesDirty || delayProfilesDirty || mediaManagementDirty;
 	$: update('anyDirty', anyDirty);
 
-	// Validation: Quality profiles require both media management AND delay profiles (saved, not dirty)
+	// Local opt-in only. Never change any saved triggers or selections.
+	let independentFor: number | null = null;
+	$: independent = independentFor === data.instance.id;
 	$: hasQualityProfilesSelected = Object.values(qualityProfileState).some((db) =>
 		Object.values(db).some((profile) => profile.selected)
 	);
 
-	// The quality definitions pick is always required. Where sizes live on
+	// In guided setup the definitions pick is required. Where sizes live on
 	// profiles it is made in the quality profile section itself, so it is
 	// checked on its own there rather than as part of media management.
 	$: hasGlobalQualityDefinition =
@@ -123,39 +126,19 @@
 		typeof delayProfileState.databaseId === 'number' &&
 		typeof delayProfileState.profileName === 'string';
 
-	$: qualityProfilesCanSave =
-		!hasQualityProfilesSelected ||
-		(hasMediaManagement &&
-			!mediaManagementDirty &&
-			hasDelayProfile &&
-			!delayProfilesDirty &&
-			(!profileItemSizes || hasGlobalQualityDefinition));
-
-	// Build warning message showing all missing requirements
-	$: qualityProfilesWarning = (() => {
-		if (!hasQualityProfilesSelected) return null;
-
-		const issues: string[] = [];
-
-		if (!hasMediaManagement) {
-			issues.push('media management settings');
-		} else if (mediaManagementDirty) {
-			issues.push('media management settings to be saved');
-		}
-
-		if (!hasDelayProfile) {
-			issues.push('a delay profile');
-		} else if (delayProfilesDirty) {
-			issues.push('delay profile settings to be saved');
-		}
-
-		if (profileItemSizes && !hasGlobalQualityDefinition) {
-			issues.push('a global quality definition');
-		}
-
-		if (issues.length === 0) return null;
-		return `Quality profiles require ${issues.join(' and ')}.`;
-	})();
+	$: issues = profilePrerequisites(
+		independent,
+		profileItemSizes,
+		hasGlobalQualityDefinition,
+		hasMediaManagement,
+		hasDelayProfile,
+		mediaManagementDirty,
+		delayProfilesDirty
+	);
+	$: qualityProfilesCanSave = !hasQualityProfilesSelected || issues.length === 0;
+	$: qualityProfilesWarning = qualityProfilesCanSave
+		? null
+		: `Quality profiles require ${issues.join(' and ')}.`;
 </script>
 
 <PageMeta title={`${data.instance.name} · Sync`} />
@@ -197,6 +180,22 @@
 			bind:isDirty={delayProfilesDirty}
 			progress={data.driftProgress?.delayProfiles}
 		/>
+		<div class="space-y-1">
+			<label class="flex items-center gap-2 font-medium">
+				<input
+					type="checkbox"
+					checked={independent}
+					on:change={(event) => {
+						independentFor = event.currentTarget.checked ? data.instance.id : null;
+					}}
+				/>
+				Configure quality profiles independently
+			</label>
+			<p class="text-sm text-neutral-600 dark:text-neutral-400">
+				Skip media management and delay setup for this instance. This only changes form
+				validation. Profile sync includes shared custom formats. Existing schedules still run.
+			</p>
+		</div>
 		<QualityProfiles
 			databases={data.databases}
 			databasePriorities={data.databasePriorities}
@@ -236,9 +235,9 @@
 			<div>
 				<div class="font-medium text-neutral-900 dark:text-neutral-100">Setup Order</div>
 				<p class="mt-1">
-					Configure from top to bottom. Media management and delay profiles must be saved before
-					quality profiles can be synced. Quality profiles depend on these settings to ensure your
-					instance is configured consistently.
+					By default, save media management and delay profiles first. To keep the current Arr
+					settings, select Configure quality profiles independently. Save or discard pending
+					edits first. Instances with per-profile sizes still require a quality definition.
 				</p>
 			</div>
 
