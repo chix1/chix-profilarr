@@ -202,12 +202,15 @@ export async function exclusive<T>(id: number, run: () => Promise<T>) {
 		running.delete(id);
 	}
 }
+/** Marks profile changes for newly added titles, which do not use up the daily limit. */
+export const newTitle = 'New title · ';
 export function budget(id: number, kind: string) {
 	return db.queryFirst<{ n: number }>(
-		'SELECT COUNT(*) n FROM chix_history WHERE instance=? AND kind=? AND time>?',
+		'SELECT COUNT(*) n FROM chix_history WHERE instance=? AND kind=? AND time>? AND detail NOT LIKE ?',
 		id,
 		kind,
-		Date.now() - day
+		Date.now() - day,
+		newTitle + '%'
 	)!.n;
 }
 export function writable(_instance: number, s: Settings) {

@@ -62,6 +62,22 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 Streaming subscriptions, Plex favorites, Plex collections, user-specific
 ratings and provider-specific viewing progress are not imported.
 
+### Controlled replacements
+
+Turn on **Only Upgrades may replace files that already exist** before changing the profile of a
+whole library. The first check stops monitoring every movie and episode that has a file, so a new
+profile cannot start mass downloads through RSS. Missing and future items stay monitored. Wait for
+the entry in Activity before assigning profiles.
+
+In Upgrades, do not filter movies on `Monitored`. Movie releases are chosen from an interactive
+search and must respect the saving limits. Sonarr chooses series releases itself: a series is only
+searched when its tier's target size would save enough, and Quality Definitions limit each file.
+If a search is interrupted, its series is closed again by a later check, within two hours and one
+check interval.
+
+New titles are found by comparing the library with the previous check. The first check only records
+what exists. A search skips Arr's delay profile, so releases younger than a day are left to RSS.
+
 ## Storage Overview and Activity
 
 Storage Overview is read only. It never starts searches, downloads, replacements

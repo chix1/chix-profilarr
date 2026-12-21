@@ -14,6 +14,11 @@
 	export let hasTMDB: boolean;
 	export let hasTautulli: boolean;
 	export let kind: Kind;
+	export let call: (
+		action: string,
+		extra?: Record<string, unknown>,
+		prompt?: string
+	) => Promise<unknown>;
 	$: tiers = tierKeys.filter((k) => k.startsWith(kind === 'movie' ? 'movie_' : 'tv_'));
 	const profileName = (id: number) => profiles.find((p) => p.id === id)?.name;
 	const targetOf = (r: Rule) => (r.tier ? 'tier:' + r.tier : String(r.target));
@@ -166,6 +171,67 @@
 		Lock individual titles in Preview. A return to a previous profile is blocked for at least 30
 		days.
 	</p>
+</section>
+<section>
+	<h2>Controlled replacements</h2>
+	<div class="options">
+		<Toggle
+			bind:checked={config.guardFiles}
+			label="Only Upgrades may replace files that already exist"
+		/>
+		<Toggle bind:checked={config.newTitles} label="Set the profile of new titles within minutes" />
+		<Toggle bind:checked={config.lockDecisions} label="Lock profile decisions" />
+	</div>
+	<p>
+		Movies and episodes with a file stop being monitored in Arr. Missing and future ones stay
+		monitored. Turning this off does not monitor them again.
+	</p>
+	<div class="gridform">
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Minutes between checks</span><NumberInput
+				name="config-newMinutes"
+				min={1}
+				bind:value={config.newMinutes}
+			/>
+		</div>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Searches for new titles per 24 hours</span><NumberInput
+				name="config-newPerDay"
+				min={0}
+				bind:value={config.newPerDay}
+			/>
+		</div>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Smallest saving in percent</span><NumberInput
+				name="config-savePercent"
+				min={0}
+				bind:value={config.savePercent}
+			/>
+		</div>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Smallest saving in GB</span><NumberInput
+				name="config-saveGB"
+				min={0}
+				bind:value={config.saveGB}
+			/>
+		</div>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Replacements per movie, 0 for no limit</span><NumberInput
+				name="config-maxReplace"
+				min={0}
+				bind:value={config.maxReplace}
+			/>
+		</div>
+	</div>
+	<p>
+		A new title is searched for once, after its profile is set. Movies moving up to a 4K tier may
+		grow. A locked decision is reviewed once, a year after the premiere.
+	</p>
+	<Button
+		text="Clear locked decisions"
+		on:click={() =>
+			call('reopen', {}, 'Clear all locked decisions and evaluate every title again?')}
+	/>
 </section>
 <section>
 	<h2>Metadata</h2>

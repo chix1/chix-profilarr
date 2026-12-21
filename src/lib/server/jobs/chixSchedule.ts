@@ -7,7 +7,8 @@ export function scheduleChix(id: number, wake = false) {
 	const key = `arr.chix:${id}`;
 	const { config: s } = settings(id);
 	const enabled =
-		arrInstancesQueries.getById(id)?.enabled && (s.tmdb || (s.enabled && s.scheduled));
+		arrInstancesQueries.getById(id)?.enabled &&
+		(s.tmdb || s.guardFiles || (s.enabled && (s.scheduled || s.newTitles)));
 	if (!enabled) {
 		jobQueueQueries.unscheduleByDedupeKey(key);
 		return;

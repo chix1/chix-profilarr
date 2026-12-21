@@ -279,6 +279,7 @@ export interface RadarrRelease {
 	indexerId: number;
 	languages: Array<{ id: number; name: string }>;
 	indexerFlags: string[]; // String array like ["G_Internal", "G_Freeleech"]
+	releaseWeight?: number; // Position in Radarr's own ranking, best first
 	quality: {
 		quality: {
 			id: number;

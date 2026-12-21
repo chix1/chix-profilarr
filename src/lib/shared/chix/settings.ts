@@ -14,6 +14,18 @@ export const defaults = {
 	perDay: 20,
 	cooldownHours: 168,
 	fallback: 0,
+	/** Only Upgrades may replace files that already exist. */
+	guardFiles: false,
+	savePercent: 25,
+	saveGB: 2,
+	maxReplace: 2,
+	/** Set the profile of newly added titles within minutes, outside the daily limit. */
+	newTitles: false,
+	newMinutes: 10,
+	/** Searches for newly added titles per 24 hours. 0 leaves searching to Arr. */
+	newPerDay: 10,
+	/** Decide when a title is added and once more a year after its premiere. */
+	lockDecisions: false,
 	rules: [] as Rule[],
 	excludedTags: '',
 	excludedRoots: '',
@@ -35,6 +47,9 @@ export function validate(s: Settings) {
 	for (const i of [s.interval, s.refresh, s.perRun, s.perDay, s.cooldownHours]) {
 		if (!Number.isSafeInteger(i) || i < 1) return false;
 	}
+	for (const i of [s.newMinutes, s.newPerDay, s.maxReplace])
+		if (!Number.isSafeInteger(i)) return false;
+	if (s.newMinutes < 1 || s.newMinutes > 1440 || s.savePercent >= 100) return false;
 	if (s.perRun > 500 || s.interval > 10080) return false;
 	if (
 		!Number.isSafeInteger(s.fallback) ||

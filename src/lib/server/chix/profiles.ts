@@ -11,8 +11,10 @@ import {
 	finish,
 	history,
 	hour,
+	newTitle,
 	paused,
 	put,
+	state,
 	writable,
 	type Entry
 } from './store.ts';
@@ -20,6 +22,7 @@ import { cache as upstream } from '$cache/cache.ts';
 import { classifyLibrary, estimated, identityOf, stability, tierOf } from './classification.ts';
 import { effective } from './tiers.ts';
 import type { TierKey } from '$shared/chix/classification.ts';
+import { decisionClosed, type Decision } from '$shared/chix/control.ts';
 
 export function excluded(t: Title, s: Settings) {
 	if (s.locked.includes(t.id)) return 'Manually locked';
@@ -71,7 +74,8 @@ export function guard(
 	return '';
 }
 export type Approval = { id: number; external: string; current: number; target: number };
-export function preview(id: number, lib: Library, s: Settings, persist = false) {
+/** `added` evaluates newly added titles, which have their own lane outside the daily limit. */
+export function preview(id: number, lib: Library, s: Settings, persist = false, added = false) {
 	const now = Date.now();
 	// Unmapped tiers use their database default when it resolves in this Arr instance.
 	const c = effective(id, s.classification, lib.profiles);
@@ -89,7 +93,10 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 		rows.push(e);
 		byItem.set(e.item, rows);
 	}
-	const remaining = s.perDay - budget(id, 'profile');
+	const remaining = added ? 1 : s.perDay - budget(id, 'profile');
+	const decisions = s.lockDecisions
+		? state<Record<string, Decision>>(id, 'control:decisions', {})
+		: {};
 	const stop = paused()
 		? 'Global pause'
 		: !s.enabled
@@ -121,6 +128,11 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 			(unmapped ? 'Unmapped tier · map ' + c.tiers[tier!].name + ' to a profile' : '') ||
 			(!profiles.has(target) || !profiles.has(t.current) ? 'Unknown profile' : '') ||
 			(info?.error && target !== t.current ? info.error : '') ||
+			(!lock && target !== t.current && decisionClosed(decisions[identity], now)
+				? decisions[identity].due
+					? 'Decision locked until one year after premiere'
+					: 'Decision locked'
+				: '') ||
 			guard(t, s, history, target, now);
 		const currentTier = tierOf(c, t.current);
 		const rank = (k?: TierKey) => (k ? c.tiers[k].rank : undefined);
@@ -144,6 +156,8 @@ export function preview(id: number, lib: Library, s: Settings, persist = false) 
 			rule: decision.rule?.baseline ?? (lock ? 'Lock' : decision.rule ? decision.rule.name : ''),
 			tier: tier ? c.tiers[tier].name : undefined,
 			unmapped,
+			error: info?.error,
+			decided: !!(lock || decision.rule),
 			sizeBand: sizeBand(
 				t.facts.sizeGB,
 				info?.classified.hours,
@@ -208,11 +222,12 @@ export async function assign(
 	s: Settings,
 	lib: Library,
 	approved?: Approval[],
-	manual = false
+	manual = false,
+	added = false
 ) {
 	writable(a.id, s);
-	const proposals = preview(a.id, lib, s);
-	const limit = Math.min(s.perRun, s.perDay - budget(a.id, 'profile'));
+	const proposals = preview(a.id, lib, s, false, added);
+	const limit = added ? 1 : Math.min(s.perRun, s.perDay - budget(a.id, 'profile'));
 	if (approved) ensure(approved.length <= limit, 'Selection exceeds run or daily limit.');
 	// Automatic runs wait for confirmation periods. A selection in Preview is the explicit confirmation.
 	const requests =
@@ -256,8 +271,8 @@ export async function assign(
 			continue;
 		}
 		writable(a.id, s);
-		ensure(budget(a.id, 'profile') < s.perDay, 'Daily limit reached.');
-		const reason = manual ? 'Manual override' : p.reason;
+		ensure(added || budget(a.id, 'profile') < s.perDay, 'Daily limit reached.');
+		const reason = manual ? 'Manual override' : added ? newTitle + p.reason : p.reason;
 		const log = history(a.id, t, 'profile', 'pending', reason, {
 			previous: t.current,
 			target: req.target
