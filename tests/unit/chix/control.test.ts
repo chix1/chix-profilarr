@@ -39,60 +39,75 @@ async function arr(
 	}
 }
 
-Deno.test('replacements must save enough unless a movie moves up to 4K', () => {
-	assertEquals(maxReplacementGB(40, limits, 'movie_compact', 2160), 30);
-	assertEquals(maxReplacementGB(4, limits, 'movie_compact', 1080), 2);
-	assertEquals(maxReplacementGB(4, limits, 'movie_cinematic', 1080), Infinity);
-	assertEquals(maxReplacementGB(40, limits, 'movie_cinematic', 2160), 30);
+Deno.test('only Cinematic movies may grow, everything else must save enough', () => {
+	const grow = { ...limits, growCinematic: true };
+	assertEquals(maxReplacementGB(40, limits, 'movie_compact'), 30);
+	assertEquals(maxReplacementGB(4, limits, 'movie_compact'), 2);
 	assertEquals(maxReplacementGB(40, limits), 30);
-	assert(worthSearching(40, 2, 1.2, limits, 'movie_compact', 2160));
-	assert(!worthSearching(3, 2, 1.2, limits, 'movie_compact', 1080));
+	assertEquals(maxReplacementGB(40, limits, 'movie_cinematic'), 30);
+	assertEquals(maxReplacementGB(4, grow, 'movie_cinematic'), Infinity);
+	for (const tier of ['movie_premium', 'movie_compact', 'tv_cinematic'] as const)
+		assertEquals(maxReplacementGB(10, grow, tier), 7.5);
+	assert(worthSearching(40, 2, 1.2, limits, 'movie_compact'));
+	assert(!worthSearching(3, 2, 1.2, limits, 'movie_compact'));
 	assert(!worthSearching(50, 60, 0.8, { savePercent: 25, saveGB: 10 }, 'tv_compact'));
-	const release = { approved: true, rejected: false };
-	const list = [
-		{ ...release, id: 'too large', size: 35e9, releaseWeight: 0 },
-		{ ...release, id: 'second', size: 3e9, releaseWeight: 2 },
-		{ ...release, id: 'best', size: 4e9, releaseWeight: 1 },
-		{ approved: false, rejected: true, id: 'rejected', size: 1e9, releaseWeight: 0 }
-	];
-	const choice = { limit: 30, max: 30, overMax: 0, score: 100 };
-	assertEquals(pickRelease(list, choice)?.id, 'best');
-	assertEquals(pickRelease(list, { ...choice, limit: 1 }), undefined);
-	assertEquals(
-		maxReplacementGB(10, { ...limits, growCinematic: true }, 'movie_cinematic', 2160),
-		Infinity
-	);
-	assertEquals(
-		maxReplacementGB(10, { ...limits, growCinematic: true }, 'movie_premium', 2160),
-		7.5
-	);
 });
 
-Deno.test('a title without a perfect match still gets a smaller file', () => {
-	const choice = { limit: 8, max: 3, overMax: 100, score: 100 };
-	const no = (id: string, gb: number, score: number, ...rejections: string[]) => ({
+Deno.test('a replacement passes every rule or the file stays', () => {
+	const choice = { limit: 8, max: 5, score: 100, resolution: 1080, minSeeders: 10 };
+	const quality = (resolution: number) => ({ quality: { resolution } });
+	const release = (id: string, gb: number, more = {}) => ({
 		id,
 		title: id,
 		size: gb * 1e9,
+		approved: true,
+		rejected: false,
+		customFormatScore: 200,
+		seeders: 10,
+		quality: quality(1080),
+		...more
+	});
+	const refused = (reason: string, score = 100) => ({
 		approved: false,
 		rejected: true,
 		customFormatScore: score,
-		rejections
+		rejections: [reason]
 	});
 	const same = 'Existing file on disk has a equal or higher Custom Format score: 100';
-	const large = '5.0 GB is larger than maximum allowed 4.7 GB (for Movie)';
-	const list = [
-		no('same score', 2.5, 100, same),
-		no('lower score', 2, 90, same),
-		no('banned', 1, 200, 'Custom Formats LQ have score -5 below Movie profile minimum 0'),
-		no('above max', 5, 300, large)
-	];
-	assertEquals(pickRelease(list, choice)?.id, 'same score');
-	assertEquals(pickRelease(list.slice(1), choice)?.id, 'above max');
-	assertEquals(pickRelease(list.slice(1), { ...choice, overMax: 50 }), undefined);
-	assertEquals(pickRelease(list, { ...choice, limit: Infinity }), undefined);
-	const blocked = new Set(['same score']);
-	assertEquals(pickRelease(list.slice(0, 1), { ...choice, blocked }), undefined);
+	const pick = (list: ReturnType<typeof release>[], more = {}) =>
+		pickRelease(list, { ...choice, ...more })?.id;
+	assertEquals(
+		pick([release('second', 3, { releaseWeight: 2 }), release('best', 4, { releaseWeight: 1 })]),
+		'best',
+		"Arr's own ranking"
+	);
+	assertEquals(pick([release('same score', 3, refused(same))]), 'same score');
+	const never = {
+		'above max': release('a', 5.1),
+		'saves too little': release('a', 4.9),
+		'few seeders': release('a', 3, { seeders: 9 }),
+		'unknown seeders': release('a', 3, { seeders: null }),
+		'below 1080p': release('a', 3, { quality: quality(720) }),
+		'not the film': release('RiffTrax - Movie 2160p', 3),
+		'lower score': release('a', 3, refused(same, 99)),
+		'over the size limit in Arr': release('a', 3, refused('5.0 GB is larger than maximum allowed')),
+		banned: release('a', 3, refused('Custom Formats LQ have score -5 below minimum 0', 200)),
+		waiting: release('a', 3, { temporarilyRejected: true })
+	};
+	for (const [why, r] of Object.entries(never))
+		assertEquals(pick([r], why === 'saves too little' ? { limit: 4 } : {}), undefined, why);
+	assertEquals(pick([never['below 1080p']], { resolution: 480 }), 'a');
+	assertEquals(pick([release('usenet', 3, { seeders: null, protocol: 'usenet' })]), 'usenet');
+	assertEquals(
+		pick([release('b', 3, refused(same))], { blocked: new Set(['b']) }),
+		undefined,
+		'blocklisted'
+	);
+	assertEquals(
+		pick([release('a', 3, refused(same))], { limit: Infinity }),
+		undefined,
+		'growing needs a better release'
+	);
 });
 
 Deno.test('new settings are validated', () => {
@@ -306,7 +321,13 @@ Deno.test('Upgrades skips movies that were replaced twice', () =>
 		assert(control.eligible(item));
 		const max = options.classification.tiers.movie_compact.max;
 		const choice = control.choice({ ...item, score: 5 });
-		assertEquals(choice, { limit: 21, max: max * 2, overMax: 100, score: 5 });
+		assertEquals(choice, {
+			limit: 21,
+			max: max * 2,
+			score: 5,
+			resolution: 1080,
+			minSeeders: 10
+		});
 		assertEquals(control.choice({ ...item, bytes: 3e9, score: 5 }).limit, 1);
 		assert(control.due(10));
 		control.missed(10);
@@ -326,7 +347,14 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 		await runMigrations(loadMigrations());
 		await runMigrations();
 		const quality = { quality: { id: 5, name: 'HD', resolution: 2160 } };
-		const base = { approved: true, rejected: false, quality, customFormats: [], indexerId: 7 };
+		const base = {
+			approved: true,
+			rejected: false,
+			quality,
+			customFormats: [],
+			indexerId: 7,
+			seeders: 20
+		};
 		let missing = false;
 		await arr(
 			(method, path, _body, url) => {

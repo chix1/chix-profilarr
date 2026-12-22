@@ -21,8 +21,8 @@ export const defaults = {
 	maxReplace: 2,
 	/** Cinematic movies may be replaced with a larger file, up to the tier and movie limits. */
 	growCinematic: true,
-	/** How far above a tier's Max to go when nothing smaller exists. */
-	overMaxPercent: 100,
+	/** Fewest seeders a replacement may have. */
+	minSeeders: 10,
 	/** Movies tried per replacement before a run gives up. */
 	maxTries: 3,
 	/** A movie without a match is searched for again after this many days. */
@@ -59,10 +59,10 @@ export function validate(s: Settings) {
 	for (const i of [s.interval, s.refresh, s.perRun, s.perDay, s.cooldownHours]) {
 		if (!Number.isSafeInteger(i) || i < 1) return false;
 	}
-	for (const i of [s.newMinutes, s.newPerDay, s.maxReplace, s.maxTries, s.retryDays])
+	for (const i of [s.newMinutes, s.newPerDay, s.maxReplace, s.maxTries, s.retryDays, s.minSeeders])
 		if (!Number.isSafeInteger(i)) return false;
 	if (s.newMinutes < 1 || s.newMinutes > 1440 || s.savePercent >= 100) return false;
-	if (s.maxTries < 1 || s.maxTries > 5 || s.retryDays < 1 || s.overMaxPercent > 500) return false;
+	if (s.maxTries < 1 || s.maxTries > 5 || s.retryDays < 1) return false;
 	if (s.groupScorePercent > 100) return false;
 	if (s.perRun > 500 || s.interval > 10080) return false;
 	if (
