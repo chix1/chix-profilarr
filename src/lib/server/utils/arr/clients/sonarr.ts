@@ -347,6 +347,22 @@ export class SonarrClient extends BaseArrClient {
 		);
 	}
 
+	/** Download one release from a recent interactive search */
+	grabRelease(release: Pick<SonarrRelease, 'guid' | 'indexerId'>): Promise<unknown> {
+		return this.post(`/api/${this.apiVersion}/release`, {
+			guid: release.guid,
+			indexerId: release.indexerId
+		});
+	}
+
+	/** Release titles on the blocklist for one series */
+	async getBlockedTitles(seriesId: number): Promise<Set<string>> {
+		const page = await this.get<{ records?: { sourceTitle: string }[] }>(
+			`/api/${this.apiVersion}/blocklist?page=1&pageSize=1000&seriesIds=${seriesId}`
+		);
+		return new Set((page.records ?? []).map((item) => item.sourceTitle));
+	}
+
 	/**
 	 * Get only season pack releases (fullSeason: true)
 	 * Filters out individual episode releases
