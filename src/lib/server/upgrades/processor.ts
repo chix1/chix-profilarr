@@ -44,6 +44,7 @@ import {
 } from './logger.ts';
 import { controller, duringWindow } from '$lib/server/chix/control.ts';
 import { pickRelease } from '$shared/chix/control.ts';
+import { replaceSeasons } from '$lib/server/chix/seasons.ts';
 import { parseDownloadedReportCount } from './commandMessages.ts';
 import { notifications } from '$notifications/definitions/index.ts';
 import { notificationManager } from '$notifications/NotificationManager.ts';
@@ -209,6 +210,10 @@ async function monitorQueueDuringCommand<T>(options: {
 		await sleep(UPGRADE_QUEUE_POLL_INTERVAL_MS);
 	}
 }
+
+type GrabbedSeason = Pick<SonarrQueueItem, 'title' | 'customFormats' | 'customFormatScore'> & {
+	seasonNumber?: number;
+};
 
 function mergeSonarrQueueItem(
 	queueMap: Map<number, SonarrQueueItem[]>,
@@ -484,7 +489,7 @@ export async function processUpgradeConfig(
 
 		const untagged = new Set(filterByFilterTag(matchedItems, tags, tagLabel));
 		const afterCooldownItems = matchedItems.filter(
-			(item) => untagged.has(item) || (isRadarr && control?.due(item.id))
+			(item) => untagged.has(item) || ((isRadarr || control?.sameGroup) && control?.due(item.id))
 		);
 		const afterCooldownCount = afterCooldownItems.length;
 
@@ -502,7 +507,8 @@ export async function processUpgradeConfig(
 		// Step 5: Apply selector
 		const selector = getSelector(filter.selector);
 		// A movie without a match does not use up the run: the next ones are tried as well.
-		const attempts = filter.count * (control && isRadarr && !dryRun ? control.tries : 1);
+		const attempts =
+			filter.count * (control && (isRadarr || control.sameGroup) && !dryRun ? control.tries : 1);
 		const selectedItems: UpgradeItem[] = selector
 			? selector.select(availableItems, attempts)
 			: availableItems.slice(0, attempts);
@@ -740,9 +746,36 @@ export async function processUpgradeConfig(
 					} else {
 						// Sonarr: search one series at a time
 						const sonarr = client as SonarrClient;
-						const queueMap = new Map<number, SonarrQueueItem[]>();
+						const queueMap = new Map<number, GrabbedSeason[]>();
+						const problems: string[] = [];
 
-						for (const item of selectedItems) {
+						if (control?.sameGroup) {
+							let tried = 0;
+							for (const item of selectedItems) {
+								if (queueMap.size >= filter.count) break;
+								tried++;
+								const result = await replaceSeasons(
+									sonarr,
+									item._raw as SonarrSeries,
+									sonarrEpisodeFiles.get(item.id) ?? [],
+									control
+								);
+								searchesTriggered += result.searches;
+								problems.push(...result.errors);
+								// The series rests either way. Seasons that are left are tried again later.
+								control.missed(item.id);
+								if (result.grabbed.length)
+									queueMap.set(
+										item.id,
+										result.grabbed.map((r) => ({
+											...r,
+											seasonNumber: r.mappedSeasonNumber ?? undefined
+										}))
+									);
+							}
+							selectedItems.splice(tried);
+						}
+						for (const item of control?.sameGroup ? [] : selectedItems) {
 							const search = async () => {
 								const cmd = await sonarr.searchSeries(item.id);
 								await monitorQueueDuringCommand({
@@ -750,7 +783,7 @@ export async function processUpgradeConfig(
 									getCommand: (commandId) => sonarr.getCommand(commandId),
 									getQueue: () => sonarr.getQueue([item.id]),
 									mergeQueueItem: (queueItem) => {
-										mergeSonarrQueueItem(queueMap, queueItem);
+										mergeSonarrQueueItem(queueMap as Map<number, SonarrQueueItem[]>, queueItem);
 									},
 									getObservedCount: () => queueMap.get(item.id)?.length ?? 0,
 									onCommandComplete: (details) =>
@@ -765,7 +798,7 @@ export async function processUpgradeConfig(
 									onMismatch: (details) => {
 										const searched = [{ id: item.id, title: item.title }];
 										const observed = (queueMap.get(item.id) ?? []).map((q) => ({
-											id: q.seriesId,
+											id: item.id,
 											title: q.title
 										}));
 										return logUpgradeQueueDetectionMismatch({
@@ -827,7 +860,7 @@ export async function processUpgradeConfig(
 							filterTag.id
 						);
 						failed = tagResult.failed;
-						errors.push(...tagResult.errors);
+						errors.push(...problems, ...tagResult.errors);
 					}
 				} catch (error) {
 					failed = selectedItems.length;

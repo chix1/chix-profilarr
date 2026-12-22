@@ -27,6 +27,10 @@ export const defaults = {
 	maxTries: 3,
 	/** A movie without a match is searched for again after this many days. */
 	retryDays: 7,
+	/** Upgrades picks season packs so that a series has as few release groups as possible. */
+	sameGroup: true,
+	/** How much lower a pack may score than the best one for its season to match the group. */
+	groupScorePercent: 5,
 	/** Set the profile of newly added titles within minutes, outside the daily limit. */
 	newTitles: false,
 	newMinutes: 10,
@@ -59,6 +63,7 @@ export function validate(s: Settings) {
 		if (!Number.isSafeInteger(i)) return false;
 	if (s.newMinutes < 1 || s.newMinutes > 1440 || s.savePercent >= 100) return false;
 	if (s.maxTries < 1 || s.maxTries > 5 || s.retryDays < 1 || s.overMaxPercent > 500) return false;
+	if (s.groupScorePercent > 100) return false;
 	if (s.perRun > 500 || s.interval > 10080) return false;
 	if (
 		!Number.isSafeInteger(s.fallback) ||

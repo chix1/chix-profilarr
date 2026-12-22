@@ -49,7 +49,7 @@ export function worthSearching(
 	if (!targetGBPerHour || !(hours > 0)) return sizeGB > requiredSaving(sizeGB, s);
 	return targetGBPerHour * hours <= maxReplacementGB(sizeGB, s, tier, resolution);
 }
-type Candidate = {
+export type Candidate = {
 	title?: string;
 	size: number;
 	approved: boolean;
@@ -78,33 +78,46 @@ export type Choice = {
 const soft =
 	/larger than maximum allowed|meets cutoff|within Custom Format score increment|equal or higher Custom Format score/i;
 
+const gb = (r: Candidate) => r.size / 1e9;
+function sort<T extends Candidate>(releases: T[], c: Choice) {
+	const usable = releases.filter((r) => r.size > 0 && !r.temporarilyRejected && gb(r) <= c.limit);
+	const approved = usable.filter((r) => r.approved && !r.rejected);
+	// Without a required saving the file may grow, so only Arr's own choices count.
+	const equal = !Number.isFinite(c.limit)
+		? []
+		: usable.filter(
+				(r) =>
+					!r.approved &&
+					!!r.rejections?.length &&
+					r.rejections.every((x) => soft.test(x)) &&
+					(r.customFormatScore ?? -Infinity) >= c.score &&
+					!c.blocked?.has(r.title ?? '')
+			);
+	return { approved, equal };
+}
+
+/** Every release that may be used: within the tier's limit, or above it when there is none. */
+export function acceptable<T extends Candidate>(releases: T[], c: Choice): T[] {
+	const { approved, equal } = sort(releases, c);
+	const all = [...approved, ...equal];
+	const inside = all.filter((r) => gb(r) <= c.max);
+	if (inside.length || !Number.isFinite(c.limit)) return inside;
+	return all.filter((r) => gb(r) <= c.max * (1 + c.overMax / 100));
+}
+
 /**
  * The best release within the tier's limit by Arr's own ranking. When there is none, a
  * smaller file that Arr only refuses for not being better, and last the smallest file above
  * the tier's limit, so that titles without a perfect match are not left at full size.
  */
 export function pickRelease<T extends Candidate>(releases: T[], c: Choice): T | undefined {
-	const gb = (r: T) => r.size / 1e9;
 	const weight = (a: T, b: T) => (a.releaseWeight ?? 0) - (b.releaseWeight ?? 0);
-	const usable = releases.filter((r) => r.size > 0 && !r.temporarilyRejected && gb(r) <= c.limit);
-	const approved = usable.filter((r) => r.approved && !r.rejected);
-	const best = approved.filter((r) => gb(r) <= c.max).sort(weight)[0];
-	// Without a required saving the file may grow, so only Arr's own choices count.
-	if (best || !Number.isFinite(c.limit)) return best;
-	const equal = usable.filter(
-		(r) =>
-			!r.approved &&
-			!!r.rejections?.length &&
-			r.rejections.every((x) => soft.test(x)) &&
-			(r.customFormatScore ?? -Infinity) >= c.score &&
-			!c.blocked?.has(r.title ?? '')
-	);
+	const { approved, equal } = sort(releases, c);
 	return (
+		approved.filter((r) => gb(r) <= c.max).sort(weight)[0] ??
 		equal
 			.filter((r) => gb(r) <= c.max)
 			.sort((a, b) => (b.customFormatScore ?? 0) - (a.customFormatScore ?? 0) || weight(a, b))[0] ??
-		[...approved, ...equal]
-			.filter((r) => gb(r) <= c.max * (1 + c.overMax / 100))
-			.sort((a, b) => a.size - b.size)[0]
+		acceptable(releases, c).sort((a, b) => a.size - b.size)[0]
 	);
 }

@@ -26,6 +26,7 @@ const SEARCH = 'new-search';
 const WINDOW = 'control:window';
 const COUNTS = 'control:counts';
 const MISSED = 'control:missed';
+const SEASONS = 'control:seasons';
 
 /** Records settled decisions. Titles held on missing metadata stay open. */
 export function remember(id: number, rows: Row[], now = Date.now()) {
@@ -274,6 +275,7 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 			.map((r) => [r.item, r.n])
 	);
 	const missed = state<Record<number, number>>(id, MISSED, {});
+	const seasons = state<Record<string, number>>(id, SEASONS, {});
 	const tier = (profile: number) => tierOf(c, profile);
 	return {
 		eligible(t: {
@@ -313,6 +315,42 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 			};
 		},
 		tries: s.maxTries,
+		sameGroup: s.sameGroup,
+		groupScorePercent: s.groupScorePercent,
+		saveGB: s.saveGB,
+		/** Limits for one season, or undefined when it is small enough or was replaced already. */
+		season(
+			series: number,
+			season: number,
+			t: { profile: number; bytes: number; hours: number; resolution?: number; score: number }
+		): Choice | undefined {
+			const k = tier(t.profile);
+			if (!k || !(t.hours > 0)) return undefined;
+			if (s.maxReplace && (seasons[`${series}:${season}`] ?? 0) >= s.maxReplace) return undefined;
+			// The smallest saving in GB applies to the series, so a season only needs the share.
+			const limits = { savePercent: s.savePercent, saveGB: 1 };
+			const size = t.bytes / 1e9;
+			if (!worthSearching(size, t.hours, c.tiers[k].target, limits, k, t.resolution))
+				return undefined;
+			return {
+				limit: maxReplacementGB(size, limits, k, t.resolution),
+				max: c.tiers[k].max * t.hours,
+				overMax: s.overMaxPercent,
+				score: t.score
+			};
+		},
+		seasonGrabbed(series: number, season: number) {
+			const key = `${series}:${season}`;
+			seasons[key] = (seasons[key] ?? 0) + 1;
+			put(id, SEASONS, seasons);
+		},
+		seriesGrabbed(
+			item: { id: number; title: string },
+			releases: { mappedSeasonNumber: number | null; releaseGroup: string | null }[]
+		) {
+			const text = releases.map((r) => `S${r.mappedSeasonNumber} ${r.releaseGroup ?? 'no group'}`);
+			history(id, item, 'season-grab', 'applied', text.join(', ').slice(0, 500));
+		},
 		/** True when a movie that was searched without a match may be tried again. */
 		due(item: number, now = Date.now()) {
 			if (replaced.get(item)) return false;

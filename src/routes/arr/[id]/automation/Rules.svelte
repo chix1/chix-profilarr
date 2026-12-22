@@ -186,6 +186,11 @@
 				bind:checked={config.growCinematic}
 				label="Cinematic movies may be replaced with a larger file"
 			/>
+		{:else}
+			<Toggle
+				bind:checked={config.sameGroup}
+				label="Prefer the same release group for all seasons"
+			/>
 		{/if}
 	</div>
 	<p>
@@ -222,25 +227,35 @@
 			/>
 		</div>
 		<div class="min-w-0">
-			<span class="mb-2 block font-medium">Replacements per movie, 0 for no limit</span><NumberInput
-				name="config-maxReplace"
-				min={0}
-				bind:value={config.maxReplace}
-			/>
+			<span class="mb-2 block font-medium">Replacements per movie or season, 0 for no limit</span
+			><NumberInput name="config-maxReplace" min={0} bind:value={config.maxReplace} />
 		</div>
-		{#if kind === 'movie'}
+		{#if kind === 'movie' || config.sameGroup}
 			<div class="min-w-0">
-				<span class="mb-2 block font-medium">Movies tried per run before giving up</span
+				<span class="mb-2 block font-medium">Titles tried per run before giving up</span
 				><NumberInput name="config-maxTries" min={1} bind:value={config.maxTries} />
 			</div>
 			<div class="min-w-0">
-				<span class="mb-2 block font-medium">Try a movie without a match again after · days</span
-				><NumberInput name="config-retryDays" min={1} bind:value={config.retryDays} />
+				<span class="mb-2 block font-medium">Try a title again after · days</span><NumberInput
+					name="config-retryDays"
+					min={1}
+					bind:value={config.retryDays}
+				/>
 			</div>
 			<div class="min-w-0">
 				<span class="mb-2 block font-medium"
 					>Allowed above tier Max when nothing smaller exists · %</span
 				><NumberInput name="config-overMaxPercent" min={0} bind:value={config.overMaxPercent} />
+			</div>
+		{/if}
+		{#if kind !== 'movie' && config.sameGroup}
+			<div class="min-w-0">
+				<span class="mb-2 block font-medium">Score a season may give up to match the group · %</span
+				><NumberInput
+					name="config-groupScorePercent"
+					min={0}
+					bind:value={config.groupScorePercent}
+				/>
 			</div>
 		{/if}
 	</div>
@@ -249,6 +264,13 @@
 		grow. When no better release fits, Upgrades takes a smaller one with at least the same score. A
 		locked decision is reviewed once, a year after the premiere.
 	</p>
+	{#if kind !== 'movie' && config.sameGroup}
+		<p>
+			Upgrades looks at the packs for all seasons before it downloads any, and uses as few groups as
+			possible. Only packs the profile accepts are used. Seasons that are still airing are left
+			alone.
+		</p>
+	{/if}
 	<Button
 		text="Clear locked decisions"
 		on:click={() =>
