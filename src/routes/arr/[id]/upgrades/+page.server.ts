@@ -3,6 +3,7 @@ import type { Actions, ServerLoad } from '@sveltejs/kit';
 import { arrInstancesQueries, toPublicArrInstance } from '$db/queries/arrInstances.ts';
 import { upgradeConfigsQueries } from '$db/queries/upgradeConfigs.ts';
 import { upgradeRunsQueries } from '$db/queries/upgradeRuns.ts';
+import { savings } from '$lib/server/chix/savings.ts';
 import { logger } from '$logger/logger.ts';
 import type { FilterConfig, FilterMode } from '$shared/upgrades/filters.ts';
 import { searchRateLimits, getRunsPerHour, calculateMaxCount } from '$shared/upgrades/filters.ts';
@@ -43,7 +44,9 @@ export const load: ServerLoad = async ({ params }) => {
 		instance: safeInstance,
 		config: config ?? null,
 		upgradeRuns,
-		dynamicFilterOptions
+		dynamicFilterOptions,
+		// Streamed: reading Arr's history must not delay the page.
+		savings: savings(instance)
 	};
 };
 

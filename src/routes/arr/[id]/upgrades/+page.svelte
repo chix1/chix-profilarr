@@ -316,7 +316,7 @@
 			</section>
 
 			<section class="md:px-4">
-				<RunHistory runs={data.upgradeRuns} />
+				<RunHistory runs={data.upgradeRuns} savings={data.savings} />
 			</section>
 		{:else}
 			<section class="md:px-4">

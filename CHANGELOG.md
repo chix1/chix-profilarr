@@ -1,5 +1,10 @@
 # Chix-Profilarr changelog
 
+## Saved space in Upgrades · 2026-12-22
+
+- Run history shows how much space every replacement saved, per run, movie and season, and in
+  total. Sizes come from Arr's history, so earlier runs are included and only imported files count.
+
 ## Controlled replacements · 2026-12-22
 
 - **Only Upgrades may replace files that already exist**: movies and episodes with a file stop
