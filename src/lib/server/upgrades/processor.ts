@@ -448,7 +448,8 @@ export async function processUpgradeConfig(
 			profile: item._raw.qualityProfileId,
 			bytes: item.size_on_disk * 1024 ** 3,
 			hours: (item.runtime * (isRadarr ? 1 : item.episode_file_count)) / 60,
-			resolution: movieFileMap?.get(item.id)?.quality?.quality?.resolution
+			resolution: movieFileMap?.get(item.id)?.quality?.quality?.resolution,
+			score: item.score
 		});
 		const matchedItems = normalizedItems.filter(
 			(item) =>
@@ -481,7 +482,10 @@ export async function processUpgradeConfig(
 			}
 		}
 
-		const afterCooldownItems = filterByFilterTag(matchedItems, tags, tagLabel);
+		const untagged = new Set(filterByFilterTag(matchedItems, tags, tagLabel));
+		const afterCooldownItems = matchedItems.filter(
+			(item) => untagged.has(item) || (isRadarr && control?.due(item.id))
+		);
 		const afterCooldownCount = afterCooldownItems.length;
 
 		// Step 4: If dry run, also exclude items from previous dry runs
@@ -497,9 +501,11 @@ export async function processUpgradeConfig(
 
 		// Step 5: Apply selector
 		const selector = getSelector(filter.selector);
+		// A movie without a match does not use up the run: the next ones are tried as well.
+		const attempts = filter.count * (control && isRadarr && !dryRun ? control.tries : 1);
 		const selectedItems: UpgradeItem[] = selector
-			? selector.select(availableItems, filter.count)
-			: availableItems.slice(0, filter.count);
+			? selector.select(availableItems, attempts)
+			: availableItems.slice(0, attempts);
 
 		// Fetch missing episode files for selected Sonarr series and reuse score hydration data.
 		if (!isRadarr && selectedItems.length > 0) {
@@ -541,7 +547,7 @@ export async function processUpgradeConfig(
 						if (isRadarr) {
 							const releases = await (client as RadarrClient).getReleases(item.id);
 							bestRelease = control
-								? pickRelease(releases, control.maxGB(facts(item)))
+								? pickRelease(releases, control.choice(facts(item)))
 								: releases.find((r) => r.approved && !r.rejected);
 						} else {
 							const series = item._raw as SonarrSeries;
@@ -627,14 +633,22 @@ export async function processUpgradeConfig(
 						if (control) {
 							// Choose the release here: Arr has no rule for never growing a file.
 							for (const item of selectedItems) {
+								if (queueMap.size >= filter.count) break;
 								const releases = await radarr.getReleases(item.id);
 								searchesTriggered++;
-								const release = pickRelease(releases, control.maxGB(facts(item)));
-								if (!release) continue;
+								const release = pickRelease(releases, {
+									...control.choice(facts(item)),
+									blocked: await radarr.getBlockedTitles(item.id)
+								});
+								if (!release) {
+									control.missed(item.id);
+									continue;
+								}
 								await radarr.grabRelease(release);
 								control.grabbed(item, release.title);
 								queueMap.set(item.id, release);
 							}
+							selectedItems.splice(searchesTriggered);
 						} else {
 							const searchCommand = await radarr.searchMovies(itemIds);
 							searchesTriggered = itemIds.length;

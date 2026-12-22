@@ -216,6 +216,14 @@ export class RadarrClient extends BaseArrClient {
 		});
 	}
 
+	/** Release titles on the blocklist for one movie */
+	async getBlockedTitles(movieId: number): Promise<Set<string>> {
+		const items = await this.get<{ sourceTitle: string }[]>(
+			`/api/${this.apiVersion}/blocklist/movie?movieId=${movieId}`
+		);
+		return new Set(items.map((item) => item.sourceTitle));
+	}
+
 	/**
 	 * Get queue items (downloads in progress)
 	 * @param movieIds - Optional filter by movie IDs

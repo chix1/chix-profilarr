@@ -10,6 +10,7 @@ import {
 	decisionDue,
 	maxReplacementGB,
 	worthSearching,
+	type Choice,
 	type Decision
 } from '$shared/chix/control.ts';
 import { db } from '$db/db.ts';
@@ -24,6 +25,7 @@ const GRAB = 'upgrade-grab';
 const SEARCH = 'new-search';
 const WINDOW = 'control:window';
 const COUNTS = 'control:counts';
+const MISSED = 'control:missed';
 
 /** Records settled decisions. Titles held on missing metadata stay open. */
 export function remember(id: number, rows: Row[], now = Date.now()) {
@@ -271,6 +273,7 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 			)
 			.map((r) => [r.item, r.n])
 	);
+	const missed = state<Record<number, number>>(id, MISSED, {});
 	const tier = (profile: number) => tierOf(c, profile);
 	return {
 		eligible(t: {
@@ -291,14 +294,33 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 				t.resolution
 			);
 		},
-		/** The saving rule, never above the tier's Max GB/h or the movie size limit. */
-		maxGB(t: { profile: number; bytes: number; hours: number; resolution?: number }) {
+		/** The saving rule and movie size limit, and the tier's Max GB/h. */
+		choice(t: {
+			profile: number;
+			bytes: number;
+			hours: number;
+			resolution?: number;
+			score: number;
+		}): Choice {
 			const k = tier(t.profile);
-			return Math.min(
-				maxReplacementGB(t.bytes / 1e9, s, k, t.resolution),
-				k && t.hours > 0 ? c.tiers[k].max * t.hours : Infinity,
-				c.maxMovieGB
-			);
+			const saving = maxReplacementGB(t.bytes / 1e9, s, k, t.resolution);
+			const max = Math.min(k && t.hours > 0 ? c.tiers[k].max * t.hours : Infinity, c.maxMovieGB);
+			return {
+				limit: saving,
+				max,
+				overMax: max > 0 ? Math.min(s.overMaxPercent, (c.maxMovieGB / max - 1) * 100) : 0,
+				score: t.score
+			};
+		},
+		tries: s.maxTries,
+		/** True when a movie that was searched without a match may be tried again. */
+		due(item: number, now = Date.now()) {
+			if (replaced.get(item)) return false;
+			return now - (missed[item] ?? 0) >= s.retryDays * day;
+		},
+		missed(item: number, now = Date.now()) {
+			missed[item] = now;
+			put(id, MISSED, missed);
 		},
 		grabbed(item: { id: number; title: string }, release: string) {
 			history(id, item, GRAB, 'applied', release.slice(0, 500));
