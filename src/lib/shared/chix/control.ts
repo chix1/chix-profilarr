@@ -18,22 +18,12 @@ export function decisionDue(released: unknown, now = Date.now()) {
 export const requiredSaving = (sizeGB: number, s: Limits) =>
 	Math.max((sizeGB * s.savePercent) / 100, s.saveGB);
 
-const is4k = (tier?: TierKey) =>
-	tier === 'movie_cinematic' || tier === 'movie_premium' || tier === 'tv_cinematic';
-
 /**
- * Largest acceptable replacement in decimal GB. A title moving up to a 4K tier from a
- * lower resolution may grow, and Cinematic movies may always grow when that is allowed.
- * Every other replacement must save the required amount.
+ * Largest acceptable replacement in decimal GB. Only Cinematic movies may grow, when that is
+ * allowed. Every other replacement must save the required amount.
  */
-export function maxReplacementGB(
-	sizeGB: number,
-	s: Limits,
-	tier?: TierKey,
-	resolution?: number
-): number {
+export function maxReplacementGB(sizeGB: number, s: Limits, tier?: TierKey): number {
 	if (tier === 'movie_cinematic' && s.growCinematic) return Infinity;
-	if (is4k(tier) && (resolution ?? 0) < 2160) return Infinity;
 	return sizeGB - requiredSaving(sizeGB, s);
 }
 
@@ -43,12 +33,12 @@ export function worthSearching(
 	hours: number,
 	targetGBPerHour: number | undefined,
 	s: Limits,
-	tier?: TierKey,
-	resolution?: number
+	tier?: TierKey
 ) {
 	if (!targetGBPerHour || !(hours > 0)) return sizeGB > requiredSaving(sizeGB, s);
-	return targetGBPerHour * hours <= maxReplacementGB(sizeGB, s, tier, resolution);
+	return targetGBPerHour * hours <= maxReplacementGB(sizeGB, s, tier);
 }
+
 export type Candidate = {
 	title?: string;
 	size: number;
@@ -58,66 +48,64 @@ export type Candidate = {
 	releaseWeight?: number;
 	customFormatScore?: number;
 	rejections?: string[];
+	seeders?: number | null;
+	protocol?: string;
+	quality?: { quality: { resolution?: number } };
 };
 export type Choice = {
 	/** Hard limit in GB: the required saving and the movie size limit. */
 	limit: number;
 	/** The tier's own limit in GB. */
 	max: number;
-	/** How far above `max` to go when nothing fits, in percent. */
-	overMax: number;
 	/** Score of the current file. */
 	score: number;
+	/** Resolution of the current file. */
+	resolution?: number;
+	minSeeders: number;
 	/** Titles on Arr's blocklist. Arr skips that check for releases it rejects earlier. */
 	blocked?: Set<string>;
 };
-/**
- * Arr refuses these because the current file is good enough or the file is over its size
- * limit. A smaller file with the same score is still what a controlled replacement wants.
- */
-const soft =
-	/larger than maximum allowed|meets cutoff|within Custom Format score increment|equal or higher Custom Format score/i;
+/** Arr refuses these only because the current file is already good enough. */
+const notBetter =
+	/meets cutoff|within Custom Format score increment|equal or higher Custom Format score/i;
+/** Not the movie or series itself. */
+const notTheTitle = /rifftrax|\bcommentary\b|\bfan[ ._-]?edit\b/i;
 
 const gb = (r: Candidate) => r.size / 1e9;
-function sort<T extends Candidate>(releases: T[], c: Choice) {
-	const usable = releases.filter((r) => r.size > 0 && !r.temporarilyRejected && gb(r) <= c.limit);
-	const approved = usable.filter((r) => r.approved && !r.rejected);
-	// Without a required saving the file may grow, so only Arr's own choices count.
-	const equal = !Number.isFinite(c.limit)
-		? []
-		: usable.filter(
-				(r) =>
-					!r.approved &&
-					!!r.rejections?.length &&
-					r.rejections.every((x) => soft.test(x)) &&
-					(r.customFormatScore ?? -Infinity) >= c.score &&
-					!c.blocked?.has(r.title ?? '')
-			);
-	return { approved, equal };
-}
-
-/** Every release that may be used: within the tier's limit, or above it when there is none. */
-export function acceptable<T extends Candidate>(releases: T[], c: Choice): T[] {
-	const { approved, equal } = sort(releases, c);
-	const all = [...approved, ...equal];
-	const inside = all.filter((r) => gb(r) <= c.max);
-	if (inside.length || !Number.isFinite(c.limit)) return inside;
-	return all.filter((r) => gb(r) <= c.max * (1 + c.overMax / 100));
-}
 
 /**
- * The best release within the tier's limit by Arr's own ranking. When there is none, a
- * smaller file that Arr only refuses for not being better, and last the smallest file above
- * the tier's limit, so that titles without a perfect match are not left at full size.
+ * Every release that may replace the current file. All of these must hold:
+ *  - the profile accepts it, and it scores at least as much as the current file
+ *  - it is within the tier's Max and saves enough
+ *  - it has enough seeders
+ *  - it does not go below 1080p, unless the current file is below that too
  */
+export function acceptable<T extends Candidate>(releases: T[], c: Choice): T[] {
+	const lowest = Math.min(1080, c.resolution || 1080);
+	return releases.filter((r) => {
+		if (!(r.size > 0) || r.temporarilyRejected || gb(r) > c.limit || gb(r) > c.max) return false;
+		if (r.protocol !== 'usenet' && (r.seeders ?? 0) < c.minSeeders) return false;
+		if ((r.quality?.quality.resolution ?? lowest) < lowest) return false;
+		if (notTheTitle.test(r.title ?? '')) return false;
+		if (r.approved && !r.rejected) return true;
+		// Without a required saving the file may grow, so only Arr's own choices count.
+		return (
+			Number.isFinite(c.limit) &&
+			!!r.rejections?.length &&
+			r.rejections.every((x) => notBetter.test(x)) &&
+			(r.customFormatScore ?? -Infinity) >= c.score &&
+			!c.blocked?.has(r.title ?? '')
+		);
+	});
+}
+
+/** The best of them: Arr's own choice first, then the highest score. */
 export function pickRelease<T extends Candidate>(releases: T[], c: Choice): T | undefined {
-	const weight = (a: T, b: T) => (a.releaseWeight ?? 0) - (b.releaseWeight ?? 0);
-	const { approved, equal } = sort(releases, c);
-	return (
-		approved.filter((r) => gb(r) <= c.max).sort(weight)[0] ??
-		equal
-			.filter((r) => gb(r) <= c.max)
-			.sort((a, b) => (b.customFormatScore ?? 0) - (a.customFormatScore ?? 0) || weight(a, b))[0] ??
-		acceptable(releases, c).sort((a, b) => a.size - b.size)[0]
-	);
+	const refused = (r: T) => Number(!r.approved || r.rejected);
+	return acceptable(releases, c).sort(
+		(a, b) =>
+			refused(a) - refused(b) ||
+			(refused(a) ? (b.customFormatScore ?? 0) - (a.customFormatScore ?? 0) : 0) ||
+			(a.releaseWeight ?? 0) - (b.releaseWeight ?? 0)
+	)[0];
 }

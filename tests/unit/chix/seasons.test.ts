@@ -24,8 +24,8 @@ const season = (n: number, releases: Pack[], limit = 40, max = 20) => ({
 	releases,
 	limit,
 	max,
-	overMax: 100,
-	score: 100
+	score: 100,
+	minSeeders: 10
 });
 const groups = (m: Map<number, Pack>) =>
 	[...m].sort((a, b) => a[0] - b[0]).map(([n, r]) => `${n} ${r.releaseGroup}`);

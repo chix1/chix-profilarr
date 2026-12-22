@@ -287,14 +287,7 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 		}) {
 			if (s.maxReplace && (replaced.get(t.id) ?? 0) >= s.maxReplace) return false;
 			const k = tier(t.profile);
-			return worthSearching(
-				t.bytes / 1e9,
-				t.hours,
-				k ? c.tiers[k].target : undefined,
-				s,
-				k,
-				t.resolution
-			);
+			return worthSearching(t.bytes / 1e9, t.hours, k ? c.tiers[k].target : undefined, s, k);
 		},
 		/** The saving rule and movie size limit, and the tier's Max GB/h. */
 		choice(t: {
@@ -305,13 +298,14 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 			score: number;
 		}): Choice {
 			const k = tier(t.profile);
-			const saving = maxReplacementGB(t.bytes / 1e9, s, k, t.resolution);
+			const saving = maxReplacementGB(t.bytes / 1e9, s, k);
 			const max = Math.min(k && t.hours > 0 ? c.tiers[k].max * t.hours : Infinity, c.maxMovieGB);
 			return {
 				limit: saving,
 				max,
-				overMax: max > 0 ? Math.min(s.overMaxPercent, (c.maxMovieGB / max - 1) * 100) : 0,
-				score: t.score
+				score: t.score,
+				resolution: t.resolution,
+				minSeeders: s.minSeeders
 			};
 		},
 		tries: s.maxTries,
@@ -330,13 +324,13 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 			// The smallest saving in GB applies to the series, so a season only needs the share.
 			const limits = { savePercent: s.savePercent, saveGB: 1 };
 			const size = t.bytes / 1e9;
-			if (!worthSearching(size, t.hours, c.tiers[k].target, limits, k, t.resolution))
-				return undefined;
+			if (!worthSearching(size, t.hours, c.tiers[k].target, limits, k)) return undefined;
 			return {
-				limit: maxReplacementGB(size, limits, k, t.resolution),
+				limit: maxReplacementGB(size, limits, k),
 				max: c.tiers[k].max * t.hours,
-				overMax: s.overMaxPercent,
-				score: t.score
+				score: t.score,
+				resolution: t.resolution,
+				minSeeders: s.minSeeders
 			};
 		},
 		seasonGrabbed(series: number, season: number) {

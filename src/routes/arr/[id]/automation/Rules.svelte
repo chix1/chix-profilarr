@@ -243,9 +243,11 @@
 				/>
 			</div>
 			<div class="min-w-0">
-				<span class="mb-2 block font-medium"
-					>Allowed above tier Max when nothing smaller exists · %</span
-				><NumberInput name="config-overMaxPercent" min={0} bind:value={config.overMaxPercent} />
+				<span class="mb-2 block font-medium">Fewest seeders</span><NumberInput
+					name="config-minSeeders"
+					min={0}
+					bind:value={config.minSeeders}
+				/>
 			</div>
 		{/if}
 		{#if kind !== 'movie' && config.sameGroup}
@@ -260,8 +262,10 @@
 		{/if}
 	</div>
 	<p>
-		A new title is searched for once, after its profile is set. Movies moving up to a 4K tier may
-		grow. When no better release fits, Upgrades takes a smaller one with at least the same score. A
+		A replacement must be accepted by the profile, score at least as much as the current file, stay
+		within the tier's Max, save enough and have enough seeders. It never goes below 1080p unless the
+		current file already is. {kind === 'movie' ? 'Only Cinematic movies may grow. ' : ''}When
+		nothing fits, the file stays. A new title is searched for once, after its profile is set. A
 		locked decision is reviewed once, a year after the premiere.
 	</p>
 	{#if kind !== 'movie' && config.sameGroup}
