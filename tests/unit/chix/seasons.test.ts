@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { acceptable } from '$shared/chix/control.ts';
 import { pickSeasonPacks, version, type Pack } from '$shared/chix/seasons.ts';
 import { replaceSeasons } from '$lib/server/chix/seasons.ts';
 import { controller } from '$lib/server/chix/control.ts';
@@ -157,3 +158,32 @@ Deno.test('a series is replaced season by season without monitoring anything', (
 		}
 	})
 );
+
+Deno.test('matching groups never leaves out a season that has an accepted pack', () => {
+	let seed = 7;
+	const random = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+	const names = ['Alpha', 'alpha', 'Beta', 'B-eta', '', null];
+	for (let run = 0; run < 5000; run++) {
+		const seasons = Array.from({ length: 1 + random(9) }, (_, i) =>
+			season(
+				i + 1,
+				Array.from({ length: random(5) }, (_, j) => {
+					const approved = random(3) > 0;
+					return pack(
+						`Show S0${i + 1} v${j}`,
+						names[random(names.length)],
+						1 + random(50),
+						random(2000) - 500,
+						{ approved, rejected: !approved, rejections: approved ? [] : ['Blocked'] }
+					);
+				})
+			)
+		);
+		const out = pickSeasonPacks(seasons, [{ season: 99, group: names[random(6)] }], random(20));
+		for (const s of seasons) {
+			const usable = acceptable(s.releases, s);
+			assertEquals(out.has(s.season), usable.length > 0);
+			if (usable.length) assertEquals(usable.includes(out.get(s.season)!), true);
+		}
+	}
+});
