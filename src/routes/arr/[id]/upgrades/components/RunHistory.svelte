@@ -33,6 +33,8 @@
 	import Badge from '$ui/badge/Badge.svelte';
 	import Label from '$ui/label/Label.svelte';
 	import Tooltip from '$ui/tooltip/Tooltip.svelte';
+	import { formatBytes } from '$shared/utils/bytes.ts';
+	import { savingKey, type Savings, type Size } from '$shared/chix/savings.ts';
 	import type { Column } from '$ui/table/types';
 	import { formatSmartDateTime } from '$shared/utils/dates';
 	import { dateFormat } from '$lib/client/stores/dateFormat';
@@ -46,6 +48,37 @@
 	}
 
 	export let runs: UpgradeJobLog[] = [];
+	export let savings: Promise<Savings | null> | Savings | null = null;
+	let sizes: Savings | null = null;
+	let sizesFailed = false;
+	let request = 0;
+	$: void loadSizes(savings);
+	async function loadSizes(source: typeof savings) {
+		const current = ++request;
+		const result = await Promise.resolve(source).catch(() => null);
+		if (current !== request) return;
+		sizes = result;
+		sizesFailed = !!source && !result;
+	}
+	const saved = (s: Size) => formatBytes(s.before - s.after);
+	const percent = (s: Size) => (s.before ? Math.round((1 - s.after / s.before) * 100) : 0);
+	const change = (s: Size) => `${formatBytes(s.before)} → ${formatBytes(s.after)}`;
+	/** Season rows get a combined id, see flattenItems. */
+	function rowSize(s: Savings | null, run: string, item: UpgradeSelectionItem) {
+		if (!s) return undefined;
+		if (item.original.type === 'series' && item.searchedSeasonNumber != null)
+			return s.items[savingKey(run, Math.floor(item.id / 1000), item.id % 1000)];
+		return s.items[savingKey(run, item.id)];
+	}
+	function runSize(s: Savings | null, run: UpgradeJobLog) {
+		const found = run.selection.items.flatMap((i) => s?.items[savingKey(run.id, i.id)] ?? []);
+		if (!found.length) return undefined;
+		return found.reduce((a, b) => ({
+			before: a.before + b.before,
+			after: a.after + b.after,
+			files: a.files + b.files
+		}));
+	}
 
 	// Filter state
 	let dateFilter: 'all' | 'today' | 'yesterday' | 'week' | 'month' = 'all';
@@ -135,7 +168,8 @@
 		{ key: 'date', header: 'Date', sortable: true },
 		{ key: 'duration', header: 'Duration', sortable: false },
 		{ key: 'status', header: 'Status', sortable: true },
-		{ key: 'summary', header: 'Summary', sortable: false }
+		{ key: 'summary', header: 'Summary', sortable: false },
+		{ key: 'size', header: 'Saved', sortable: false }
 	];
 
 	// Status label config
@@ -238,6 +272,19 @@
 </script>
 
 <div class="-mx-4 bg-neutral-50 px-4 pt-2 pb-6 md:-mx-8 md:px-8 dark:bg-neutral-900">
+	{#if sizes && sizes.total.files > 0}
+		<p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
+			<span class="font-medium text-neutral-900 dark:text-neutral-100"
+				>{saved(sizes.total)} saved</span
+			>
+			by {sizes.total.files.toLocaleString()} replaced
+			{sizes.total.files === 1 ? 'file' : 'files'} · {change(sizes.total)}
+		</p>
+	{:else if sizesFailed}
+		<p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
+			Replaced file sizes could not be read from Arr.
+		</p>
+	{/if}
 	<div class="mb-4">
 		<ActionsBar>
 			<SearchAction {searchStore} placeholder="Search runs..." />
@@ -379,6 +426,17 @@
 						>
 					</Tooltip>
 				</span>
+			{:else if column.key === 'size'}
+				{@const size = runSize(sizes, row)}
+				{#if size}
+					<Tooltip text={change(size)} mono>
+						<span class="cursor-help font-mono text-xs text-neutral-900 dark:text-neutral-100">
+							{saved(size)} ({percent(size)}%)
+						</span>
+					</Tooltip>
+				{:else}
+					<span class="text-neutral-400">—</span>
+				{/if}
 			{/if}
 		</svelte:fragment>
 
@@ -474,6 +532,7 @@
 						{ key: 'current', header: 'Current', sortable: false, align: 'center' as const },
 						{ key: 'upgrade', header: 'Upgrade', sortable: false, align: 'center' as const },
 						{ key: 'delta', header: 'Delta', sortable: false, align: 'center' as const },
+						{ key: 'size', header: 'Size', sortable: false, align: 'center' as const },
 						{ key: 'formats', header: 'Formats', sortable: false }
 					]}
 					<div class="mt-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
@@ -522,6 +581,13 @@
 										<Badge variant="success" mono
 											>{item.upgrades.length} grab{item.upgrades.length > 1 ? 's' : ''}</Badge
 										>
+									{:else}
+										<span class="text-neutral-400">—</span>
+									{/if}
+								{:else if column.key === 'size'}
+									{@const size = rowSize(sizes, row.id, item)}
+									{#if size}
+										<span class="font-mono text-xs whitespace-nowrap">{change(size)}</span>
 									{:else}
 										<span class="text-neutral-400">—</span>
 									{/if}
