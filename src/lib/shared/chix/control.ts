@@ -3,7 +3,7 @@ import type { TierKey } from './classification.ts';
 export const year = 365 * 86400000;
 /** A profile decision. It is reviewed once when `due` passes; 0 means it is final. */
 export type Decision = { target: number; time: number; due: number };
-export type Limits = { savePercent: number; saveGB: number };
+export type Limits = { savePercent: number; saveGB: number; growCinematic?: boolean };
 
 export const decisionClosed = (d: Decision | undefined, now = Date.now()) =>
 	!!d && (d.due === 0 || now < d.due);
@@ -23,7 +23,8 @@ const is4k = (tier?: TierKey) =>
 
 /**
  * Largest acceptable replacement in decimal GB. A title moving up to a 4K tier from a
- * lower resolution may grow; every other replacement must save the required amount.
+ * lower resolution may grow, and Cinematic movies may always grow when that is allowed.
+ * Every other replacement must save the required amount.
  */
 export function maxReplacementGB(
 	sizeGB: number,
@@ -31,6 +32,7 @@ export function maxReplacementGB(
 	tier?: TierKey,
 	resolution?: number
 ): number {
+	if (tier === 'movie_cinematic' && s.growCinematic) return Infinity;
 	if (is4k(tier) && (resolution ?? 0) < 2160) return Infinity;
 	return sizeGB - requiredSaving(sizeGB, s);
 }
@@ -48,18 +50,61 @@ export function worthSearching(
 	return targetGBPerHour * hours <= maxReplacementGB(sizeGB, s, tier, resolution);
 }
 type Candidate = {
+	title?: string;
 	size: number;
 	approved: boolean;
 	rejected: boolean;
 	temporarilyRejected?: boolean;
 	releaseWeight?: number;
+	customFormatScore?: number;
+	rejections?: string[];
 };
-/** The best release by Arr's own ranking among those Arr accepts and the size rule allows. */
-export function pickRelease<T extends Candidate>(releases: T[], maxGB: number) {
-	return releases
-		.filter(
-			(r) =>
-				r.approved && !r.rejected && !r.temporarilyRejected && r.size > 0 && r.size / 1e9 <= maxGB
-		)
-		.sort((a, b) => (a.releaseWeight ?? 0) - (b.releaseWeight ?? 0))[0];
+export type Choice = {
+	/** Hard limit in GB: the required saving and the movie size limit. */
+	limit: number;
+	/** The tier's own limit in GB. */
+	max: number;
+	/** How far above `max` to go when nothing fits, in percent. */
+	overMax: number;
+	/** Score of the current file. */
+	score: number;
+	/** Titles on Arr's blocklist. Arr skips that check for releases it rejects earlier. */
+	blocked?: Set<string>;
+};
+/**
+ * Arr refuses these because the current file is good enough or the file is over its size
+ * limit. A smaller file with the same score is still what a controlled replacement wants.
+ */
+const soft =
+	/larger than maximum allowed|meets cutoff|within Custom Format score increment|equal or higher Custom Format score/i;
+
+/**
+ * The best release within the tier's limit by Arr's own ranking. When there is none, a
+ * smaller file that Arr only refuses for not being better, and last the smallest file above
+ * the tier's limit, so that titles without a perfect match are not left at full size.
+ */
+export function pickRelease<T extends Candidate>(releases: T[], c: Choice): T | undefined {
+	const gb = (r: T) => r.size / 1e9;
+	const weight = (a: T, b: T) => (a.releaseWeight ?? 0) - (b.releaseWeight ?? 0);
+	const usable = releases.filter((r) => r.size > 0 && !r.temporarilyRejected && gb(r) <= c.limit);
+	const approved = usable.filter((r) => r.approved && !r.rejected);
+	const best = approved.filter((r) => gb(r) <= c.max).sort(weight)[0];
+	// Without a required saving the file may grow, so only Arr's own choices count.
+	if (best || !Number.isFinite(c.limit)) return best;
+	const equal = usable.filter(
+		(r) =>
+			!r.approved &&
+			!!r.rejections?.length &&
+			r.rejections.every((x) => soft.test(x)) &&
+			(r.customFormatScore ?? -Infinity) >= c.score &&
+			!c.blocked?.has(r.title ?? '')
+	);
+	return (
+		equal
+			.filter((r) => gb(r) <= c.max)
+			.sort((a, b) => (b.customFormatScore ?? 0) - (a.customFormatScore ?? 0) || weight(a, b))[0] ??
+		[...approved, ...equal]
+			.filter((r) => gb(r) <= c.max * (1 + c.overMax / 100))
+			.sort((a, b) => a.size - b.size)[0]
+	);
 }

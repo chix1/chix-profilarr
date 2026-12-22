@@ -181,6 +181,12 @@
 		/>
 		<Toggle bind:checked={config.newTitles} label="Set the profile of new titles within minutes" />
 		<Toggle bind:checked={config.lockDecisions} label="Lock profile decisions" />
+		{#if kind === 'movie'}
+			<Toggle
+				bind:checked={config.growCinematic}
+				label="Cinematic movies may be replaced with a larger file"
+			/>
+		{/if}
 	</div>
 	<p>
 		Movies and episodes with a file stop being monitored in Arr. Missing and future ones stay
@@ -222,10 +228,26 @@
 				bind:value={config.maxReplace}
 			/>
 		</div>
+		{#if kind === 'movie'}
+			<div class="min-w-0">
+				<span class="mb-2 block font-medium">Movies tried per run before giving up</span
+				><NumberInput name="config-maxTries" min={1} bind:value={config.maxTries} />
+			</div>
+			<div class="min-w-0">
+				<span class="mb-2 block font-medium">Try a movie without a match again after · days</span
+				><NumberInput name="config-retryDays" min={1} bind:value={config.retryDays} />
+			</div>
+			<div class="min-w-0">
+				<span class="mb-2 block font-medium"
+					>Allowed above tier Max when nothing smaller exists · %</span
+				><NumberInput name="config-overMaxPercent" min={0} bind:value={config.overMaxPercent} />
+			</div>
+		{/if}
 	</div>
 	<p>
 		A new title is searched for once, after its profile is set. Movies moving up to a 4K tier may
-		grow. A locked decision is reviewed once, a year after the premiere.
+		grow. When no better release fits, Upgrades takes a smaller one with at least the same score. A
+		locked decision is reviewed once, a year after the premiere.
 	</p>
 	<Button
 		text="Clear locked decisions"

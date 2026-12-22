@@ -95,7 +95,10 @@
 			</div>
 		</div>
 	{/each}
-	<p class="mt-3">Sizes are decimal GB per hour. With Controlled replacements, Upgrades never picks a movie release above Max. Limits in Arr are set under Quality Definitions.</p>
+	<p class="mt-3">
+		Sizes are decimal GB per hour. With Controlled replacements, Upgrades picks movies within Max,
+		and goes above it only as set under Rules. Limits in Arr are set under Quality Definitions.
+	</p>
 </section>
 <section>
 	<h2>Storage budgets</h2>

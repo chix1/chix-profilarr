@@ -55,13 +55,55 @@ Deno.test('replacements must save enough unless a movie moves up to 4K', () => {
 		{ ...release, id: 'best', size: 4e9, releaseWeight: 1 },
 		{ approved: false, rejected: true, id: 'rejected', size: 1e9, releaseWeight: 0 }
 	];
-	assertEquals(pickRelease(list, 30)?.id, 'best');
-	assertEquals(pickRelease(list, 1), undefined);
+	const choice = { limit: 30, max: 30, overMax: 0, score: 100 };
+	assertEquals(pickRelease(list, choice)?.id, 'best');
+	assertEquals(pickRelease(list, { ...choice, limit: 1 }), undefined);
+	assertEquals(
+		maxReplacementGB(10, { ...limits, growCinematic: true }, 'movie_cinematic', 2160),
+		Infinity
+	);
+	assertEquals(
+		maxReplacementGB(10, { ...limits, growCinematic: true }, 'movie_premium', 2160),
+		7.5
+	);
+});
+
+Deno.test('a title without a perfect match still gets a smaller file', () => {
+	const choice = { limit: 8, max: 3, overMax: 100, score: 100 };
+	const no = (id: string, gb: number, score: number, ...rejections: string[]) => ({
+		id,
+		title: id,
+		size: gb * 1e9,
+		approved: false,
+		rejected: true,
+		customFormatScore: score,
+		rejections
+	});
+	const same = 'Existing file on disk has a equal or higher Custom Format score: 100';
+	const large = '5.0 GB is larger than maximum allowed 4.7 GB (for Movie)';
+	const list = [
+		no('same score', 2.5, 100, same),
+		no('lower score', 2, 90, same),
+		no('banned', 1, 200, 'Custom Formats LQ have score -5 below Movie profile minimum 0'),
+		no('above max', 5, 300, large)
+	];
+	assertEquals(pickRelease(list, choice)?.id, 'same score');
+	assertEquals(pickRelease(list.slice(1), choice)?.id, 'above max');
+	assertEquals(pickRelease(list.slice(1), { ...choice, overMax: 50 }), undefined);
+	assertEquals(pickRelease(list, { ...choice, limit: Infinity }), undefined);
+	const blocked = new Set(['same score']);
+	assertEquals(pickRelease(list.slice(0, 1), { ...choice, blocked }), undefined);
 });
 
 Deno.test('new settings are validated', () => {
 	assert(validate(s));
-	for (const bad of [{ newMinutes: 0 }, { savePercent: 100 }, { maxReplace: 0.5 }])
+	for (const bad of [
+		{ newMinutes: 0 },
+		{ savePercent: 100 },
+		{ maxReplace: 0.5 },
+		{ maxTries: 0 },
+		{ retryDays: 0 }
+	])
 		assert(!validate({ ...s, ...bad }));
 });
 
@@ -263,8 +305,13 @@ Deno.test('Upgrades skips movies that were replaced twice', () =>
 		const item = { id: 10, profile: 1, bytes: 28e9, hours: 2, resolution: 1080 };
 		assert(control.eligible(item));
 		const max = options.classification.tiers.movie_compact.max;
-		assertEquals(control.maxGB(item), max * 2, 'the tier maximum applies per title');
-		assertEquals(control.maxGB({ ...item, bytes: 3e9 }), 1);
+		const choice = control.choice({ ...item, score: 5 });
+		assertEquals(choice, { limit: 21, max: max * 2, overMax: 100, score: 5 });
+		assertEquals(control.choice({ ...item, bytes: 3e9, score: 5 }).limit, 1);
+		assert(control.due(10));
+		control.missed(10);
+		assert(!control.due(10), 'a movie without a match rests');
+		assert(control.due(10, Date.now() + 8 * 86400000));
 		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
 		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
 		assert(!controller(1, [profile])!.eligible(item));
@@ -280,8 +327,9 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 		await runMigrations();
 		const quality = { quality: { id: 5, name: 'HD', resolution: 2160 } };
 		const base = { approved: true, rejected: false, quality, customFormats: [], indexerId: 7 };
+		let missing = false;
 		await arr(
-			(method, path) => {
+			(method, path, _body, url) => {
 				if (path === 'qualityprofile') return [profile];
 				if (path === 'movie')
 					return [10, 11].map((id) => ({
@@ -303,6 +351,8 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 						customFormats: [],
 						customFormatScore: 0
 					}));
+				if (path === 'release' && method === 'GET' && missing && url?.search.includes('=11'))
+					return [];
 				if (path === 'release' && method === 'GET')
 					return [
 						{ ...base, guid: 'large', title: 'Large', size: 43e9, customFormatScore: 9 },
@@ -326,18 +376,20 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 					count: 1,
 					cutoff: 100
 				};
-				const log = await processUpgradeConfig(
-					{
-						id: 1,
-						arrInstanceId: 1,
-						enabled: true,
-						cron: '0 */2 * * *',
-						filterMode: 'round_robin',
-						filters: [filter],
-						currentFilterIndex: 0
-					} as unknown as Parameters<typeof processUpgradeConfig>[0],
-					{ ...instance, url, api_key: 'fixture' }
-				);
+				const run = () =>
+					processUpgradeConfig(
+						{
+							id: 1,
+							arrInstanceId: 1,
+							enabled: true,
+							cron: '0 */2 * * *',
+							filterMode: 'round_robin',
+							filters: [filter],
+							currentFilterIndex: 0
+						} as unknown as Parameters<typeof processUpgradeConfig>[0],
+						{ ...instance, url, api_key: 'fixture' }
+					);
+				const log = await run();
 				assertEquals(log.status, 'success');
 				assertEquals(
 					log.selection.items.map((i) => i.id),
@@ -350,6 +402,16 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 					[]
 				);
 				assertEquals(budget(1, 'upgrade-grab'), 1);
+				missing = true;
+				const next = await run();
+				assertEquals(
+					next.selection.items.map((i) => [i.id, i.upgrades.length]),
+					[
+						[11, 0],
+						[10, 1]
+					],
+					'a miss moves on to the next movie'
+				);
 			}
 		);
 	}, true)
