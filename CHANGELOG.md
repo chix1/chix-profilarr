@@ -11,6 +11,8 @@
   for once, up to a daily limit.
 - Profile decisions can be locked. Each is reviewed once, a year after the premiere.
 - Everything is off by default.
+- Upgrades never picks a movie release above its tier's Max GB/h or the movie size limit.
+- Saved settings are evaluated at the next check instead of after the previous interval.
 
 ## Baseline 2 and cleanup · 2026-12-20
 

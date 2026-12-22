@@ -184,6 +184,9 @@ export function save(
 	);
 	// TMDb metadata survives edits: classification and rules are evaluated locally.
 	db.execute("DELETE FROM chix_cache WHERE instance=? AND key NOT LIKE 'tmdb%'", instance);
+	// The next check evaluates with the new settings instead of waiting out the old interval.
+	put(instance, 'control:nextFull', 0);
+	put(instance, 'nextAutomation', 0);
 	history(
 		instance,
 		{ id: 0, title: 'Settings' },
