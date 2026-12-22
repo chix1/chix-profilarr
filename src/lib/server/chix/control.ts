@@ -291,8 +291,15 @@ export function controller(id: number, profiles: ArrQualityProfile[]) {
 				t.resolution
 			);
 		},
-		maxGB: (t: { profile: number; bytes: number; resolution?: number }) =>
-			maxReplacementGB(t.bytes / 1e9, s, tier(t.profile), t.resolution),
+		/** The saving rule, never above the tier's Max GB/h or the movie size limit. */
+		maxGB(t: { profile: number; bytes: number; hours: number; resolution?: number }) {
+			const k = tier(t.profile);
+			return Math.min(
+				maxReplacementGB(t.bytes / 1e9, s, k, t.resolution),
+				k && t.hours > 0 ? c.tiers[k].max * t.hours : Infinity,
+				c.maxMovieGB
+			);
+		},
 		grabbed(item: { id: number; title: string }, release: string) {
 			history(id, item, GRAB, 'applied', release.slice(0, 500));
 		}

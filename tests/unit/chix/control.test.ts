@@ -254,11 +254,17 @@ Deno.test('Upgrades skips movies that were replaced twice', () =>
 	temp(async () => {
 		db.exec('CREATE TABLE IF NOT EXISTS database_instances(id INTEGER)');
 		const { save } = await import('$lib/server/chix/store.ts');
-		save(1, { ...s, guardFiles: true }, {}, 0, true);
+		const options = structuredClone({ ...s, guardFiles: true });
+		options.classification.tiers.movie_compact.profile = 1;
+		put(1, 'control:nextFull', Date.now() + 9e6);
+		save(1, options, {}, 0, true);
+		assertEquals(state(1, 'control:nextFull', 1), 0, 'saving evaluates again right away');
 		const control = controller(1, [profile])!;
 		const item = { id: 10, profile: 1, bytes: 28e9, hours: 2, resolution: 1080 };
 		assert(control.eligible(item));
-		assertEquals(control.maxGB(item), 21);
+		const max = options.classification.tiers.movie_compact.max;
+		assertEquals(control.maxGB(item), max * 2, 'the tier maximum applies per title');
+		assertEquals(control.maxGB({ ...item, bytes: 3e9 }), 1);
 		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
 		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
 		assert(!controller(1, [profile])!.eligible(item));
