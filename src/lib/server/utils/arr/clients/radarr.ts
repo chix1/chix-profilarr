@@ -196,6 +196,16 @@ export class RadarrClient extends BaseArrClient {
 	}
 
 	/**
+	 * Download one release from the latest interactive search of its movie
+	 */
+	grabRelease(release: Pick<RadarrRelease, 'guid' | 'indexerId'>): Promise<unknown> {
+		return this.post(`/api/${this.apiVersion}/release`, {
+			guid: release.guid,
+			indexerId: release.indexerId
+		});
+	}
+
+	/**
 	 * Get releases for a movie (interactive search)
 	 * Queries all configured indexers and returns available releases
 	 * Note: This can take several seconds as it searches indexers in real-time

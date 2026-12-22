@@ -1,5 +1,17 @@
 # Chix-Profilarr changelog
 
+## Controlled replacements · 2026-12-22
+
+- **Only Upgrades may replace files that already exist**: movies and episodes with a file stop
+  being monitored, so RSS and Arr's own searches leave them alone. Upgrades opens one series at
+  a time while it is searched and closes it afterwards.
+- Upgrades picks the movie release itself: it must save at least the set percentage and size,
+  unless the movie moves up to a 4K tier. A movie is replaced at most twice by default.
+- New titles get their profile within minutes, outside the daily limit, and are then searched
+  for once, up to a daily limit.
+- Profile decisions can be locked. Each is reviewed once, a year after the premiere.
+- Everything is off by default.
+
 ## Baseline 2 and cleanup · 2026-12-20
 
 - Tiers default to community Quality Profiles: Dumpstarr `Movies 2160p` and `TV 2160p`,

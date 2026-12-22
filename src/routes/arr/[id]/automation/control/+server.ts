@@ -119,6 +119,11 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
 					}${report.genres.length ? ' · Genre differences: ' + report.genres.join(', ') : ' · Genre IDs match TMDB'}`
 				);
 			}
+			if (action === 'reopen') {
+				ensure(confirmed === true, 'Confirmation required.');
+				put(id, 'control:decisions', {});
+				return result('Locked decisions cleared. The next run evaluates every title again.');
+			}
 			const safe = ['profiles', 'preview', 'explain'].includes(action);
 			ensure(safe || confirmed === true, 'Confirmation required.');
 			ensure(safe || !paused(), 'Automation paused.');

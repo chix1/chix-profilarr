@@ -6,13 +6,15 @@ import { summarize } from '../../chix/dashboard.ts';
 import { assign, preview } from '../../chix/profiles.ts';
 import { enrich } from '../../chix/providers.ts';
 import { persistTiers } from '../../chix/tiers.ts';
+import { check, remember } from '../../chix/control.ts';
 import { exclusive, history, settings, paused, state, put, message } from '../../chix/store.ts';
 
 jobQueueRegistry.register('arr.chix', async (job) => {
 	const id = Number(job.payload.instanceId);
 	const a = arrInstancesQueries.getById(id);
 	const initial = settings(id).config;
-	if (!a?.enabled || !(initial.tmdb || (initial.enabled && initial.scheduled)))
+	const light = initial.guardFiles || (initial.enabled && initial.newTitles);
+	if (!a?.enabled || !(initial.tmdb || light || (initial.enabled && initial.scheduled)))
 		return { status: 'cancelled' };
 	const after = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 	if (paused()) return { status: 'skipped', output: 'Global pause', rescheduleAt: after(60) };
@@ -20,6 +22,11 @@ jobQueueRegistry.register('arr.chix', async (job) => {
 		const output = await exclusive(id, async () => {
 			const client = connect(a);
 			try {
+				if (light) {
+					const results = await check(a, client, initial, settings(id).secrets);
+					if (Date.now() < state(id, 'control:nextFull', 0))
+						return `New titles and protection · ${results.join(' · ') || 'nothing to do'}`;
+				}
 				const lib = await library(a, client, initial, true);
 				// Default tier mappings become stable profile IDs once they resolve.
 				persistTiers(id, lib.profiles);
@@ -39,6 +46,9 @@ jobQueueRegistry.register('arr.chix', async (job) => {
 					results.push(...(await assign(a, client, s, lib)));
 					put(id, 'nextAutomation', Date.now() + s.interval * 60000);
 				}
+				if (s.lockDecisions) remember(id, preview(id, lib, s));
+				const pending = s.tmdb && state(id, 'tmdbProgress', { pending: 0 }).pending > 0;
+				put(id, 'control:nextFull', Date.now() + (pending ? 60000 : s.interval * 60000));
 				return `${lib.items.length} titles · ${results.length} actions`;
 			} finally {
 				client.close();
@@ -50,7 +60,10 @@ jobQueueRegistry.register('arr.chix', async (job) => {
 			status: 'success',
 			output,
 			rescheduleAt: after(
-				s.tmdb && state(id, 'tmdbProgress', { pending: 0 }).pending > 0 ? 60 : s.interval * 60
+				Math.min(
+					Math.max(5, (state(id, 'control:nextFull', 0) - Date.now()) / 1000),
+					s.guardFiles || (s.enabled && s.newTitles) ? s.newMinutes * 60 : Infinity
+				)
 			)
 		};
 	} catch (e) {

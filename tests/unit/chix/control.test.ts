@@ -1,0 +1,350 @@
+import { assert, assertEquals, assertRejects } from '@std/assert';
+import {
+	decisionClosed,
+	decisionDue,
+	maxReplacementGB,
+	pickRelease,
+	worthSearching,
+	year
+} from '$shared/chix/control.ts';
+import { check, controller, duringWindow, newTitles, remember } from '$lib/server/chix/control.ts';
+import { preview } from '$lib/server/chix/profiles.ts';
+import { budget, history, put, state } from '$lib/server/chix/store.ts';
+import { RadarrClient } from '$arr/clients/radarr.ts';
+import { SonarrClient } from '$arr/clients/sonarr.ts';
+import { validate } from '$shared/chix/settings.ts';
+import { db } from '$db/db.ts';
+import { instance, movie, profile, s, temp } from './fixture.ts';
+
+const limits = { savePercent: 25, saveGB: 2 };
+const secrets = { tmdb: '', tautulli: '' };
+type Call = [string, string, Record<string, unknown> | undefined];
+async function arr(
+	handler: (method: string, path: string, body?: Record<string, unknown>, url?: URL) => unknown,
+	run: (url: string, calls: Call[]) => Promise<void>
+) {
+	const calls: Call[] = [];
+	const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, async (req) => {
+		const url = new URL(req.url);
+		const path = url.pathname.replace('/api/v3/', '');
+		const body = req.method === 'GET' ? undefined : await req.json();
+		if (req.method !== 'GET') calls.push([req.method, path, body]);
+		const out = handler(req.method, path, body, url);
+		return out instanceof Response ? out : Response.json(out ?? []);
+	});
+	try {
+		await run('http://127.0.0.1:' + server.addr.port, calls);
+	} finally {
+		await server.shutdown();
+	}
+}
+
+Deno.test('replacements must save enough unless a movie moves up to 4K', () => {
+	assertEquals(maxReplacementGB(40, limits, 'movie_compact', 2160), 30);
+	assertEquals(maxReplacementGB(4, limits, 'movie_compact', 1080), 2);
+	assertEquals(maxReplacementGB(4, limits, 'movie_cinematic', 1080), Infinity);
+	assertEquals(maxReplacementGB(40, limits, 'movie_cinematic', 2160), 30);
+	assertEquals(maxReplacementGB(40, limits), 30);
+	assert(worthSearching(40, 2, 1.2, limits, 'movie_compact', 2160));
+	assert(!worthSearching(3, 2, 1.2, limits, 'movie_compact', 1080));
+	assert(!worthSearching(50, 60, 0.8, { savePercent: 25, saveGB: 10 }, 'tv_compact'));
+	const release = { approved: true, rejected: false };
+	const list = [
+		{ ...release, id: 'too large', size: 35e9, releaseWeight: 0 },
+		{ ...release, id: 'second', size: 3e9, releaseWeight: 2 },
+		{ ...release, id: 'best', size: 4e9, releaseWeight: 1 },
+		{ approved: false, rejected: true, id: 'rejected', size: 1e9, releaseWeight: 0 }
+	];
+	assertEquals(pickRelease(list, 30)?.id, 'best');
+	assertEquals(pickRelease(list, 1), undefined);
+});
+
+Deno.test('new settings are validated', () => {
+	assert(validate(s));
+	for (const bad of [{ newMinutes: 0 }, { savePercent: 100 }, { maxReplace: 0.5 }])
+		assert(!validate({ ...s, ...bad }));
+});
+
+Deno.test('a decision is locked, reviewed once a year after the premiere, then final', () =>
+	temp(async () => {
+		const now = Date.now();
+		assertEquals(decisionDue('1999-01-01', now), 0);
+		assert(decisionDue(new Date(now).toISOString(), now) > now);
+		const options = { ...s, fallback: 2, lockDecisions: true };
+		const title = structuredClone(movie);
+		title.facts.released = new Date(now - 30 * 86400000).toISOString();
+		const lib = {
+			time: 1,
+			profiles: [profile, { ...profile, id: 2, name: 'Economy' }],
+			items: [title]
+		};
+		const row = () => preview(1, lib, options)[0];
+		const settled = { ...row(), current: 1, target: 1, decided: true };
+		assertEquals(row().blocked, '');
+		// Titles held on missing metadata are never locked in.
+		remember(1, [{ ...settled, decided: false }], now);
+		remember(1, [{ ...settled, error: 'pending' }], now);
+		assertEquals(state(1, 'control:decisions', null), null);
+		remember(1, [settled], now);
+		assertEquals(row().blocked, 'Decision locked until one year after premiere');
+		type D = Record<string, { target: number; time: number; due: number }>;
+		const saved = state<D>(1, 'control:decisions', {});
+		saved[title.external].due = now - 1;
+		put(1, 'control:decisions', saved);
+		assertEquals(row().blocked, '');
+		remember(1, [settled], now);
+		assertEquals(row().blocked, 'Decision locked');
+		assert(decisionClosed(state<D>(1, 'control:decisions', {})[title.external], now + 9 * year));
+		await Promise.resolve();
+	})
+);
+
+Deno.test('protection unmonitors only movies with a file', () =>
+	temp(async () => {
+		const movies = [
+			{ id: 1, title: 'A', hasFile: true, monitored: true },
+			{ id: 2, title: 'B', hasFile: false, monitored: true },
+			{ id: 3, title: 'C', hasFile: true, monitored: false }
+		];
+		await arr(
+			(method, path) => {
+				if (method === 'GET' && path === 'movie') return movies;
+				movies[0].monitored = false;
+			},
+			async (url, calls) => {
+				const client = new RadarrClient(url, 'fixture', { retries: 0 });
+				const options = { ...s, enabled: false, guardFiles: true };
+				await check(instance, client, options, secrets);
+				await check(instance, client, options, secrets);
+				assertEquals(calls, [['PUT', 'movie/editor', { movieIds: [1], monitored: false }]]);
+				client.close();
+			}
+		);
+	})
+);
+
+Deno.test('one series is opened for its search and always closed again', () =>
+	temp(async () => {
+		const tv = { ...instance, type: 'sonarr' as const };
+		const episodes = [
+			{ id: 11, seriesId: 5, hasFile: true, monitored: true },
+			{ id: 12, seriesId: 5, hasFile: false, monitored: true }
+		];
+		let reads = 0;
+		await arr(
+			(method, path, body) => {
+				if (path === 'series')
+					return [{ id: 5, title: 'S', statistics: { episodeFileCount: 1, sizeOnDisk: 9 } }];
+				if (path === 'episode') {
+					reads++;
+					return episodes;
+				}
+				if (method === 'PUT')
+					for (const e of episodes)
+						if ((body!.episodeIds as number[]).includes(e.id)) e.monitored = !!body!.monitored;
+			},
+			async (url, calls) => {
+				const client = new SonarrClient(url, 'fixture', { retries: 0 });
+				const options = { ...s, guardFiles: true };
+				await check(tv, client, options, secrets);
+				await check(tv, client, options, secrets);
+				assertEquals(calls, [['PUT', 'episode/monitor', { episodeIds: [11], monitored: false }]]);
+				assertEquals(reads, 1);
+				await assertRejects(() =>
+					duringWindow(1, client, 5, async () => {
+						assertEquals(episodes[0].monitored, true);
+						// A check during the search leaves the open series alone.
+						await check(tv, client, options, secrets);
+						assertEquals(episodes[0].monitored, true);
+						throw new Error('search failed');
+					})
+				);
+				assertEquals(
+					episodes.map((e) => e.monitored),
+					[false, true]
+				);
+				// A crash leaves the window open. It expires and the next check closes it.
+				episodes[0].monitored = true;
+				put(1, 'control:window', { series: 5, time: Date.now() - 3 * 3600000 });
+				await check(tv, client, options, secrets);
+				assertEquals(episodes[0].monitored, false);
+				client.close();
+			}
+		);
+	})
+);
+
+Deno.test('a new title gets its profile before its only search, outside the daily limit', () =>
+	temp(async () => {
+		const row = (id: number, extra = {}) => ({
+			id,
+			title: 'Movie ' + id,
+			tmdbId: 100 + id,
+			year: 2001,
+			status: 'released',
+			digitalRelease: '2002-01-01T00:00:00Z',
+			inCinemas: '2001-01-01T00:00:00Z',
+			qualityProfileId: 1,
+			hasFile: false,
+			monitored: true,
+			runtime: 120,
+			genres: ['Drama'],
+			tags: [],
+			...extra
+		});
+		const movies = [row(1)];
+		await arr(
+			(method, path, body) => {
+				if (path === 'qualityprofile') return [profile, { ...profile, id: 2, name: 'Economy' }];
+				if (path === 'movie') return movies;
+				if (method === 'GET' && path.startsWith('movie/'))
+					return movies.find((m) => m.id === Number(path.slice(6)));
+				if (path === 'movie/editor')
+					for (const m of movies)
+						if ((body!.movieIds as number[]).includes(m.id))
+							m.qualityProfileId = body!.qualityProfileId as number;
+				if (path === 'command') return { id: 1, status: 'queued' };
+			},
+			async (url, calls) => {
+				const client = new RadarrClient(url, 'fixture', { retries: 0 });
+				const rule = {
+					name: 'Drama',
+					priority: 1,
+					target: 2,
+					enabled: true,
+					when: {
+						join: 'AND' as const,
+						children: [{ field: 'genres' as const, op: 'includes all' as const, value: 'drama' }]
+					}
+				};
+				const options = {
+					...s,
+					perDay: 1,
+					newPerDay: 1,
+					newTitles: true,
+					lockDecisions: true,
+					rules: [rule]
+				};
+				history(1, { id: 9, title: 'Used up' }, 'profile', 'applied', 'Rule');
+				const run = () => newTitles(instance, client, options, secrets, structuredClone(movies));
+				await run();
+				assertEquals(calls, [], 'the existing library is only recorded');
+				movies.push(row(2), row(3), row(4, { status: 'announced', digitalRelease: undefined }));
+				await run();
+				const names = calls.map((c) => c[1]);
+				assertEquals(names, ['movie/editor', 'movie/editor', 'movie/editor', 'command']);
+				assertEquals(calls[3][2], { name: 'MoviesSearch', movieIds: [2] });
+				assertEquals(budget(1, 'profile'), 1, 'new titles leave the daily limit alone');
+				await run();
+				assertEquals(calls.length, 4, 'the daily search limit holds and nothing repeats');
+				db.execute("UPDATE chix_history SET time=time-90000000 WHERE kind='new-search'");
+				await run();
+				assertEquals(calls[4][2], { name: 'MoviesSearch', movieIds: [3] });
+				db.execute("UPDATE chix_history SET time=time-90000000 WHERE kind='new-search'");
+				await run();
+				assertEquals(calls.length, 5, 'an unreleased movie waits for RSS');
+				assertEquals(Object.keys(state(1, 'control:decisions', {})).length, 3);
+				client.close();
+			}
+		);
+	})
+);
+
+Deno.test('Upgrades skips movies that were replaced twice', () =>
+	temp(async () => {
+		db.exec('CREATE TABLE IF NOT EXISTS database_instances(id INTEGER)');
+		const { save } = await import('$lib/server/chix/store.ts');
+		save(1, { ...s, guardFiles: true }, {}, 0, true);
+		const control = controller(1, [profile])!;
+		const item = { id: 10, profile: 1, bytes: 28e9, hours: 2, resolution: 1080 };
+		assert(control.eligible(item));
+		assertEquals(control.maxGB(item), 21);
+		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
+		control.grabbed({ id: 10, title: 'Mock' }, 'Release');
+		assert(!controller(1, [profile])!.eligible(item));
+	})
+);
+
+Deno.test('an upgrade run grabs one smaller release and never uses Radarr search', () =>
+	temp(async () => {
+		const { runMigrations, loadMigrations } = await import('$db/migrations.ts');
+		const { save } = await import('$lib/server/chix/store.ts');
+		const { processUpgradeConfig } = await import('$lib/server/upgrades/processor.ts');
+		await runMigrations(loadMigrations());
+		await runMigrations();
+		const quality = { quality: { id: 5, name: 'HD', resolution: 2160 } };
+		const base = { approved: true, rejected: false, quality, customFormats: [], indexerId: 7 };
+		await arr(
+			(method, path) => {
+				if (path === 'qualityprofile') return [profile];
+				if (path === 'movie')
+					return [10, 11].map((id) => ({
+						id,
+						title: 'Movie ' + id,
+						tmdbId: id,
+						qualityProfileId: 1,
+						hasFile: true,
+						monitored: false,
+						runtime: 120,
+						sizeOnDisk: id * 4e9,
+						tags: []
+					}));
+				if (path === 'moviefile')
+					return [10, 11].map((id) => ({
+						id: id + 20,
+						movieId: id,
+						quality,
+						customFormats: [],
+						customFormatScore: 0
+					}));
+				if (path === 'release' && method === 'GET')
+					return [
+						{ ...base, guid: 'large', title: 'Large', size: 43e9, customFormatScore: 9 },
+						{ ...base, guid: 'small', title: 'Small', size: 3e9, customFormatScore: -5 }
+					];
+				if (path === 'tag' && method === 'POST') return { id: 1, label: 'chix' };
+				return [];
+			},
+			async (url, calls) => {
+				db.execute(
+					"INSERT INTO arr_instances(name,type,url,api_key) VALUES('Local','radarr',?,'fixture')",
+					url
+				);
+				save(1, { ...s, guardFiles: true }, {}, 0, true);
+				const filter = {
+					id: 'f',
+					name: 'Filter',
+					enabled: true,
+					group: { type: 'group' as const, match: 'all' as const, children: [] },
+					selector: 'size_desc',
+					count: 1,
+					cutoff: 100
+				};
+				const log = await processUpgradeConfig(
+					{
+						id: 1,
+						arrInstanceId: 1,
+						enabled: true,
+						cron: '0 */2 * * *',
+						filterMode: 'round_robin',
+						filters: [filter],
+						currentFilterIndex: 0
+					} as unknown as Parameters<typeof processUpgradeConfig>[0],
+					{ ...instance, url, api_key: 'fixture' }
+				);
+				assertEquals(log.status, 'success');
+				assertEquals(
+					log.selection.items.map((i) => i.id),
+					[11],
+					'largest first'
+				);
+				assertEquals(calls[0], ['POST', 'release', { guid: 'small', indexerId: 7 }]);
+				assertEquals(
+					calls.filter((c) => c[1] === 'command'),
+					[]
+				);
+				assertEquals(budget(1, 'upgrade-grab'), 1);
+			}
+		);
+	}, true)
+);

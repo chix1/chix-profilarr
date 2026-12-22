@@ -269,6 +269,7 @@
 					{profiles}
 					hasTMDB={panel.hasTMDB}
 					hasTautulli={panel.hasTautulli}
+					{call}
 				/>
 			{:else if section === 1}
 				<Tiers bind:classification={config.classification} {kind} {profiles} status={tierStatus} />

@@ -42,6 +42,8 @@ import {
 	logUpgradeQueueDetectionMismatch,
 	logUpgradeCommandCompleted
 } from './logger.ts';
+import { controller, duringWindow } from '$lib/server/chix/control.ts';
+import { pickRelease } from '$shared/chix/control.ts';
 import { parseDownloadedReportCount } from './commandMessages.ts';
 import { notifications } from '$notifications/definitions/index.ts';
 import { notificationManager } from '$notifications/NotificationManager.ts';
@@ -352,6 +354,7 @@ export async function processUpgradeConfig(
 		const fetchStart = Date.now();
 		let normalizedItems: UpgradeItem[];
 		let totalItems: number;
+		let control: ReturnType<typeof controller>;
 		let tags: ArrTag[];
 		let getOriginalFile: (item: UpgradeItem) => UpgradeOriginal;
 
@@ -367,6 +370,7 @@ export async function processUpgradeConfig(
 				radarr.getQualityProfiles()
 			]);
 
+			control = controller(instance.id, profiles);
 			const movieIdsWithFiles = movies.filter((m) => m.hasFile).map((m) => m.id);
 			const movieFiles = await radarr.getMovieFiles(movieIdsWithFiles);
 
@@ -402,6 +406,7 @@ export async function processUpgradeConfig(
 				sonarr.getQualityProfiles()
 			]);
 
+			control = controller(instance.id, profiles);
 			const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
 			tags = await sonarr.getTags();
@@ -438,8 +443,17 @@ export async function processUpgradeConfig(
 		// =====================================================================
 
 		// Step 2: Apply filter rules
-		const matchedItems = normalizedItems.filter((item) =>
-			evaluateGroup(item as unknown as Record<string, unknown>, filter.group)
+		const facts = (item: UpgradeItem) => ({
+			id: item.id,
+			profile: item._raw.qualityProfileId,
+			bytes: item.size_on_disk * 1024 ** 3,
+			hours: (item.runtime * (isRadarr ? 1 : item.episode_file_count)) / 60,
+			resolution: movieFileMap?.get(item.id)?.quality?.quality?.resolution
+		});
+		const matchedItems = normalizedItems.filter(
+			(item) =>
+				evaluateGroup(item as unknown as Record<string, unknown>, filter.group) &&
+				(!control || control.eligible(facts(item)))
 		);
 
 		// Step 3: Filter by filter-level tag (items already searched by this filter)
@@ -526,7 +540,9 @@ export async function processUpgradeConfig(
 
 						if (isRadarr) {
 							const releases = await (client as RadarrClient).getReleases(item.id);
-							bestRelease = releases.find((r) => r.approved && !r.rejected);
+							bestRelease = control
+								? pickRelease(releases, control.maxGB(facts(item)))
+								: releases.find((r) => r.approved && !r.rejected);
 						} else {
 							const series = item._raw as SonarrSeries;
 							searchedSeason = pickSeasonForSearch(series);
@@ -548,7 +564,12 @@ export async function processUpgradeConfig(
 							bestRelease = releases.find((r) => r.approved && !r.rejected);
 						}
 
-						if (bestRelease && bestRelease.customFormatScore > currentComparisonScore) {
+						// Arr already compared quality and score. A lower score is valid when it
+						// ranks the new quality higher, such as a smaller 1080p file.
+						if (
+							bestRelease &&
+							((control && isRadarr) || bestRelease.customFormatScore > currentComparisonScore)
+						) {
 							selectionItems.push({
 								id: item.id,
 								title: item.title,
@@ -599,54 +620,70 @@ export async function processUpgradeConfig(
 					if (isRadarr) {
 						// Radarr: batch search
 						const radarr = client as RadarrClient;
-						const searchCommand = await radarr.searchMovies(itemIds);
-						searchesTriggered = itemIds.length;
-
-						const queueMap = new Map<number, RadarrQueueItem>();
-						await monitorQueueDuringCommand({
-							commandId: searchCommand.id,
-							getCommand: (commandId) => radarr.getCommand(commandId),
-							getQueue: () => radarr.getQueue(itemIds),
-							mergeQueueItem: (item) => {
-								queueMap.set(item.movieId, item);
-							},
-							getObservedCount: () => queueMap.size,
-							onCommandComplete: (details) =>
-								logUpgradeCommandCompleted({
-									commandId: searchCommand.id,
-									status: details.command.status,
-									elapsedMs: details.elapsedMs,
-									commandMessage: details.command.message,
-									reportedDownloads: details.reportedDownloads,
-									observedDownloads: details.observedDownloads
-								}),
-							onMismatch: (details) => {
-								const searched = selectedItems.map((item) => ({
-									id: item.id,
-									title: item.title
-								}));
-								const observedIds = new Set(queueMap.keys());
-								const observed = [...queueMap.values()].map((item) => ({
-									id: item.movieId,
-									title: item.title
-								}));
-								const missed = searched.filter((item) => !observedIds.has(item.id));
-								return logUpgradeQueueDetectionMismatch({
-									instanceId: instance.id,
-									instanceName: instance.name,
-									app: 'Radarr',
-									filterName: filter.name,
-									commandId: searchCommand.id,
-									reportedDownloads: details.reportedDownloads,
-									observedDownloads: details.observedDownloads,
-									graceElapsedMs: details.graceElapsedMs,
-									commandMessage: details.command.message,
-									searchedItems: searched,
-									observedItems: observed,
-									missedItems: missed
-								});
+						const queueMap = new Map<
+							number,
+							Pick<RadarrQueueItem, 'title' | 'customFormats' | 'customFormatScore'>
+						>();
+						if (control) {
+							// Choose the release here: Arr has no rule for never growing a file.
+							for (const item of selectedItems) {
+								const releases = await radarr.getReleases(item.id);
+								searchesTriggered++;
+								const release = pickRelease(releases, control.maxGB(facts(item)));
+								if (!release) continue;
+								await radarr.grabRelease(release);
+								control.grabbed(item, release.title);
+								queueMap.set(item.id, release);
 							}
-						});
+						} else {
+							const searchCommand = await radarr.searchMovies(itemIds);
+							searchesTriggered = itemIds.length;
+
+							await monitorQueueDuringCommand<RadarrQueueItem>({
+								commandId: searchCommand.id,
+								getCommand: (commandId) => radarr.getCommand(commandId),
+								getQueue: () => radarr.getQueue(itemIds),
+								mergeQueueItem: (item) => {
+									queueMap.set(item.movieId, item);
+								},
+								getObservedCount: () => queueMap.size,
+								onCommandComplete: (details) =>
+									logUpgradeCommandCompleted({
+										commandId: searchCommand.id,
+										status: details.command.status,
+										elapsedMs: details.elapsedMs,
+										commandMessage: details.command.message,
+										reportedDownloads: details.reportedDownloads,
+										observedDownloads: details.observedDownloads
+									}),
+								onMismatch: (details) => {
+									const searched = selectedItems.map((item) => ({
+										id: item.id,
+										title: item.title
+									}));
+									const observedIds = new Set(queueMap.keys());
+									const observed = [...queueMap].map(([id, item]) => ({
+										id,
+										title: item.title
+									}));
+									const missed = searched.filter((item) => !observedIds.has(item.id));
+									return logUpgradeQueueDetectionMismatch({
+										instanceId: instance.id,
+										instanceName: instance.name,
+										app: 'Radarr',
+										filterName: filter.name,
+										commandId: searchCommand.id,
+										reportedDownloads: details.reportedDownloads,
+										observedDownloads: details.observedDownloads,
+										graceElapsedMs: details.graceElapsedMs,
+										commandMessage: details.command.message,
+										searchedItems: searched,
+										observedItems: observed,
+										missedItems: missed
+									});
+								}
+							});
+						}
 
 						for (const item of selectedItems) {
 							const original = getOriginalFile(item);
@@ -692,46 +729,51 @@ export async function processUpgradeConfig(
 						const queueMap = new Map<number, SonarrQueueItem[]>();
 
 						for (const item of selectedItems) {
-							const cmd = await sonarr.searchSeries(item.id);
-							await monitorQueueDuringCommand({
-								commandId: cmd.id,
-								getCommand: (commandId) => sonarr.getCommand(commandId),
-								getQueue: () => sonarr.getQueue([item.id]),
-								mergeQueueItem: (queueItem) => {
-									mergeSonarrQueueItem(queueMap, queueItem);
-								},
-								getObservedCount: () => queueMap.get(item.id)?.length ?? 0,
-								onCommandComplete: (details) =>
-									logUpgradeCommandCompleted({
-										commandId: cmd.id,
-										status: details.command.status,
-										elapsedMs: details.elapsedMs,
-										commandMessage: details.command.message,
-										reportedDownloads: details.reportedDownloads,
-										observedDownloads: details.observedDownloads
-									}),
-								onMismatch: (details) => {
-									const searched = [{ id: item.id, title: item.title }];
-									const observed = (queueMap.get(item.id) ?? []).map((q) => ({
-										id: q.seriesId,
-										title: q.title
-									}));
-									return logUpgradeQueueDetectionMismatch({
-										instanceId: instance.id,
-										instanceName: instance.name,
-										app: 'Sonarr',
-										filterName: filter.name,
-										commandId: cmd.id,
-										reportedDownloads: details.reportedDownloads,
-										observedDownloads: details.observedDownloads,
-										graceElapsedMs: details.graceElapsedMs,
-										commandMessage: details.command.message,
-										searchedItems: searched,
-										observedItems: observed,
-										missedItems: searched
-									});
-								}
-							});
+							const search = async () => {
+								const cmd = await sonarr.searchSeries(item.id);
+								await monitorQueueDuringCommand({
+									commandId: cmd.id,
+									getCommand: (commandId) => sonarr.getCommand(commandId),
+									getQueue: () => sonarr.getQueue([item.id]),
+									mergeQueueItem: (queueItem) => {
+										mergeSonarrQueueItem(queueMap, queueItem);
+									},
+									getObservedCount: () => queueMap.get(item.id)?.length ?? 0,
+									onCommandComplete: (details) =>
+										logUpgradeCommandCompleted({
+											commandId: cmd.id,
+											status: details.command.status,
+											elapsedMs: details.elapsedMs,
+											commandMessage: details.command.message,
+											reportedDownloads: details.reportedDownloads,
+											observedDownloads: details.observedDownloads
+										}),
+									onMismatch: (details) => {
+										const searched = [{ id: item.id, title: item.title }];
+										const observed = (queueMap.get(item.id) ?? []).map((q) => ({
+											id: q.seriesId,
+											title: q.title
+										}));
+										return logUpgradeQueueDetectionMismatch({
+											instanceId: instance.id,
+											instanceName: instance.name,
+											app: 'Sonarr',
+											filterName: filter.name,
+											commandId: cmd.id,
+											reportedDownloads: details.reportedDownloads,
+											observedDownloads: details.observedDownloads,
+											graceElapsedMs: details.graceElapsedMs,
+											commandMessage: details.command.message,
+											searchedItems: searched,
+											observedItems: observed,
+											missedItems: searched
+										});
+									}
+								});
+							};
+							// Protected episodes are only monitored while their series is searched.
+							if (control) await duringWindow(instance.id, sonarr, item.id, search);
+							else await search();
 							searchesTriggered++;
 						}
 
