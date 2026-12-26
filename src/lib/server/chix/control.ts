@@ -9,6 +9,7 @@ import {
 	decisionClosed,
 	decisionDue,
 	maxReplacementGB,
+	nextMissing,
 	worthSearching,
 	type Choice,
 	type Decision
@@ -27,6 +28,7 @@ const WINDOW = 'control:window';
 const COUNTS = 'control:counts';
 const MISSED = 'control:missed';
 const SEASONS = 'control:seasons';
+const MISSING = 'control:missing';
 
 /** Records settled decisions. Titles held on missing metadata stay open. */
 export function remember(id: number, rows: Row[], now = Date.now()) {
@@ -248,6 +250,53 @@ export async function newTitles(
 	return out;
 }
 
+/**
+ * Slowly works through monitored titles without a file. Arr searches and applies the profile,
+ * so nothing is accepted that it would not have taken by itself.
+ */
+export async function searchMissing(
+	a: ArrInstance,
+	c: Arr,
+	s: Settings,
+	rows: (RadarrMovie | SonarrSeries)[],
+	now = Date.now()
+) {
+	if (!s.missingPerDay) return [];
+	const movie = a.type === 'radarr';
+	const saved = state<Record<number, number>>(a.id, MISSING, {});
+	const pending = state<Pending>(a.id, 'control:pending', {});
+	const titles = rows
+		.filter((r) => {
+			if (!r.monitored || pending[r.id] || !released(r, movie, now)) return false;
+			if (movie) return !(r as RadarrMovie).hasFile;
+			// Monitored episodes that have aired, against those with a file.
+			const n = (r as SonarrSeries).statistics;
+			return !!n && n.episodeFileCount < n.episodeCount;
+		})
+		.map((r) => ({
+			id: r.id,
+			row: r,
+			votes: movie
+				? ((r as RadarrMovie).ratings?.imdb?.votes ?? 0)
+				: ((r as SonarrSeries).ratings?.votes ?? 0)
+		}));
+	const ids = new Set(rows.map((r) => r.id));
+	const searched = Object.fromEntries(
+		Object.entries(saved).filter(([id, t]) => ids.has(Number(id)) || now - t < day)
+	);
+	const out: string[] = [];
+	for (const t of nextMissing(titles, searched, s, now)) {
+		// Saved first: a failed call must never turn into repeated searches.
+		searched[t.id] = now;
+		put(a.id, MISSING, searched);
+		history(a.id, t.row, 'missing-search', 'applied', 'Searched because it has no file');
+		if (movie) await (c as RadarrClient).searchMovies([t.id]);
+		else await (c as SonarrClient).searchSeries(t.id);
+		out.push(`${t.row.title} · searched`);
+	}
+	return out;
+}
+
 /** The light check between full evaluations: one library list, no file details. */
 export async function check(a: ArrInstance, c: Arr, s: Settings, secrets: Secrets) {
 	const rows = c instanceof RadarrClient ? await c.getMovies() : await c.getAllSeries();
@@ -257,6 +306,7 @@ export async function check(a: ArrInstance, c: Arr, s: Settings, secrets: Secret
 		if (n) results.push(`${n} protected`);
 	}
 	if (s.enabled && s.newTitles) results.push(...(await newTitles(a, c, s, secrets, rows)));
+	if (s.enabled) results.push(...(await searchMissing(a, c, s, rows)));
 	return results;
 }
 

@@ -190,6 +190,30 @@
 	</p>
 </section>
 <section>
+	<h2>Missing titles</h2>
+	<div class="gridform">
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Searches per 24 hours, 0 is off</span><NumberInput
+				name="config-missingPerDay"
+				min={0}
+				bind:value={config.missingPerDay}
+			/>
+		</div>
+		<div class="min-w-0">
+			<span class="mb-2 block font-medium">Search again after · days</span><NumberInput
+				name="config-missingDays"
+				min={1}
+				bind:value={config.missingDays}
+			/>
+		</div>
+	</div>
+	<p>
+		Searches for monitored {kind === 'movie' ? 'movies' : 'series'} without a file, a few at a time and
+		spread over the day. The best known come first. {kind === 'movie' ? 'Radarr' : 'Sonarr'} only takes
+		what the profile accepts. Searches skip the delay profile.
+	</p>
+</section>
+<section>
 	<h2>Controlled replacements</h2>
 	<div class="options">
 		<Toggle

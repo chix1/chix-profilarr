@@ -39,6 +39,10 @@ export const defaults = {
 	newMinutes: 10,
 	/** Searches for newly added titles per 24 hours. 0 leaves searching to Arr. */
 	newPerDay: 10,
+	/** Searches per 24 hours for monitored titles without a file, spread over the day. 0 is off. */
+	missingPerDay: 0,
+	/** A missing title is searched for again after this many days. */
+	missingDays: 30,
 	/** Decide when a title is added and once more a year after its premiere. */
 	lockDecisions: false,
 	rules: [] as Rule[],
@@ -62,8 +66,18 @@ export function validate(s: Settings) {
 	for (const i of [s.interval, s.refresh, s.perRun, s.perDay, s.cooldownHours]) {
 		if (!Number.isSafeInteger(i) || i < 1) return false;
 	}
-	for (const i of [s.newMinutes, s.newPerDay, s.maxReplace, s.maxTries, s.retryDays, s.minSeeders])
+	for (const i of [
+		s.newMinutes,
+		s.newPerDay,
+		s.maxReplace,
+		s.maxTries,
+		s.retryDays,
+		s.minSeeders,
+		s.missingPerDay,
+		s.missingDays
+	])
 		if (!Number.isSafeInteger(i)) return false;
+	if (s.missingPerDay > 500 || s.missingDays < 1) return false;
 	if (s.newMinutes < 1 || s.newMinutes > 1440 || s.savePercent >= 100) return false;
 	if (s.maxTries < 1 || s.maxTries > 5 || s.retryDays < 1) return false;
 	if (s.groupScorePercent > 100) return false;
