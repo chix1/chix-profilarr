@@ -7,7 +7,15 @@ import {
 	worthSearching,
 	year
 } from '$shared/chix/control.ts';
-import { check, controller, duringWindow, newTitles, remember } from '$lib/server/chix/control.ts';
+import {
+	check,
+	controller,
+	duringWindow,
+	newTitles,
+	remember,
+	searchMissing
+} from '$lib/server/chix/control.ts';
+import { nextMissing } from '$shared/chix/control.ts';
 import { preview } from '$lib/server/chix/profiles.ts';
 import { budget, history, put, state } from '$lib/server/chix/store.ts';
 import { RadarrClient } from '$arr/clients/radarr.ts';
@@ -443,4 +451,52 @@ Deno.test('an upgrade run grabs one smaller release and never uses Radarr search
 			}
 		);
 	}, true)
+);
+
+Deno.test('missing titles are searched evenly, best known first, and not again for a while', () => {
+	const now = Date.now();
+	const hour = 3600000;
+	const options = { missingPerDay: 24, missingDays: 30 };
+	const titles = [
+		{ id: 1, votes: 5 },
+		{ id: 2, votes: 900 },
+		{ id: 3, votes: 50 }
+	];
+	const ids = (searched: Record<number, number>, o = options) =>
+		nextMissing(titles, searched, o, now).map((t) => t.id);
+	assertEquals(ids({}), [2]);
+	assertEquals(ids({ 2: now - hour / 2 }), []);
+	assertEquals(ids({ 2: now - hour }), [3]);
+	assertEquals(ids({ 2: now - 2 * hour }), [3, 1]);
+	assertEquals(ids({ 1: now - 48 * hour, 2: now - 48 * hour, 3: now - 48 * hour }), []);
+	assertEquals(ids({ 1: now - 900 * hour, 2: now - 800 * hour, 3: now - 48 * hour }), [1, 2]);
+	assertEquals(ids({}, { ...options, missingPerDay: 0 }), []);
+	const full = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [100 + i, now - 2 * hour]));
+	assertEquals(ids(full), []);
+});
+
+Deno.test('only monitored, released titles without a file are searched, once per slot', () =>
+	temp(async () => {
+		const old = { status: 'released', year: 1980, monitored: true, hasFile: false };
+		const movies = [
+			{ ...old, id: 1, title: 'Has file', hasFile: true },
+			{ ...old, id: 2, title: 'Not monitored', monitored: false },
+			{ ...old, id: 3, title: 'Announced', status: 'announced' },
+			{ ...old, id: 4, title: 'Missing' }
+		];
+		await arr(
+			() => ({ id: 1 }),
+			async (url, calls) => {
+				const client = new RadarrClient(url, 'fixture', { retries: 0 });
+				const options = { ...s, enabled: true, missingPerDay: 24 };
+				const run = (o = options) => searchMissing(instance, client, o, movies as never);
+				await run({ ...options, missingPerDay: 0 });
+				assertEquals(calls, []);
+				await run();
+				await run();
+				assertEquals(calls, [['POST', 'command', { name: 'MoviesSearch', movieIds: [4] }]]);
+				client.close();
+			}
+		);
+	})
 );

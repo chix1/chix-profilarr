@@ -39,6 +39,31 @@ export function worthSearching(
 	return targetGBPerHour * hours <= maxReplacementGB(sizeGB, s, tier);
 }
 
+export type Missing = { id: number; votes: number };
+/**
+ * Missing titles to search for in this check. The daily number is spread evenly, titles never
+ * searched for come first, and the best known of them before the rest.
+ */
+export function nextMissing<T extends Missing>(
+	titles: T[],
+	searched: Record<number, number>,
+	s: { missingPerDay: number; missingDays: number },
+	now = Date.now()
+): T[] {
+	if (!s.missingPerDay) return [];
+	const times = Object.values(searched);
+	const gap = 86400000 / s.missingPerDay;
+	// The checks never land exactly on time, so almost a full gap counts as one.
+	const due = times.length ? Math.floor((now - Math.max(...times)) / gap + 0.1) : 1;
+	const left = s.missingPerDay - times.filter((t) => now - t < 86400000).length;
+	const count = Math.min(5, due, left);
+	if (count < 1) return [];
+	return titles
+		.filter((t) => now - (searched[t.id] ?? 0) >= s.missingDays * 86400000)
+		.sort((a, b) => (searched[a.id] ?? 0) - (searched[b.id] ?? 0) || b.votes - a.votes)
+		.slice(0, count);
+}
+
 export type Candidate = {
 	title?: string;
 	size: number;

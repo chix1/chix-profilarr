@@ -13,7 +13,8 @@ jobQueueRegistry.register('arr.chix', async (job) => {
 	const id = Number(job.payload.instanceId);
 	const a = arrInstancesQueries.getById(id);
 	const initial = settings(id).config;
-	const light = initial.guardFiles || (initial.enabled && initial.newTitles);
+	const light =
+		initial.guardFiles || (initial.enabled && (initial.newTitles || initial.missingPerDay > 0));
 	if (!a?.enabled || !(initial.tmdb || light || (initial.enabled && initial.scheduled)))
 		return { status: 'cancelled' };
 	const after = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
@@ -62,7 +63,9 @@ jobQueueRegistry.register('arr.chix', async (job) => {
 			rescheduleAt: after(
 				Math.min(
 					Math.max(5, (state(id, 'control:nextFull', 0) - Date.now()) / 1000),
-					s.guardFiles || (s.enabled && s.newTitles) ? s.newMinutes * 60 : Infinity
+					s.guardFiles || (s.enabled && (s.newTitles || s.missingPerDay > 0))
+						? s.newMinutes * 60
+						: Infinity
 				)
 			)
 		};
