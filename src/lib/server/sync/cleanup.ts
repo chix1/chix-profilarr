@@ -54,7 +54,7 @@ export async function scanForStaleItems(
 	const expectedQPNames = new Set(selections.map((s) => s.profileName));
 	const expectedCFNames = new Set<string>();
 	const language = requiredLanguage(instanceId);
-	if (language && arrType === 'sonarr') expectedCFNames.add(languageFormat(language));
+	if (language) expectedCFNames.add(languageFormat(language));
 
 	for (const sel of selections) {
 		const cache = getCache(sel.databaseId);

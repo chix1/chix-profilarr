@@ -183,11 +183,10 @@
 	</div>
 	<p>
 		Applies to every quality profile on this instance only, the next time quality profiles are
-		synced. {kind === 'movie'
-			? 'Radarr gets it as the language of each profile.'
-			: 'Sonarr gets a custom format that refuses other languages.'} A release that names no language
-		counts as the title's original language, so a dub must be marked with its language. Formats that refuse
-		dubs, such as Not Original or English, count as 0 here.
+		synced. A custom format refuses everything else. A release that names no language counts as the
+		title's original language. Dubs count when the name says so, such as SWEDiSH, SWE.ENG or
+		NORDiC.ENG. NORDiC alone does not, because it often means subtitles. Formats that refuse dubs,
+		such as Not Original or English, count as 0 here.
 	</p>
 </section>
 <section>

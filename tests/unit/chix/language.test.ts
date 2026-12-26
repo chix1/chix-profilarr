@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { buildLanguageFormat, requireLanguage } from '$lib/server/chix/language.ts';
-import { refusedScore } from '$shared/chix/language.ts';
+import { dubPattern, refusedScore } from '$shared/chix/language.ts';
 import { defaults, validate } from '$shared/chix/settings.ts';
 import type { ArrQualityProfilePayload } from '$arr/types.ts';
 
@@ -19,21 +19,44 @@ Deno.test('no language leaves the profile as it is', () => {
 	const p = profile();
 	assertEquals(requireLanguage(p, 'radarr', '', new Map()), p);
 });
-Deno.test('radarr gets the language on the profile', () => {
-	const p = requireLanguage(profile(), 'radarr', 'Swedish', new Map());
-	assertEquals(p.language, { id: 14, name: 'Swedish' });
-	assertEquals(p.formatItems, profile().formatItems);
+for (const arr of ['radarr', 'sonarr'] as const)
+	Deno.test(`${arr} refuses every other language`, () => {
+		const p = requireLanguage(profile(), arr, 'Swedish', new Map([['Not Swedish', 2]]));
+		assertEquals(p.formatItems, [
+			{ format: 1, name: 'A', score: 900000 },
+			{ format: 2, name: 'Not Swedish', score: refusedScore }
+		]);
+		assertEquals(p.language, { id: -1, name: 'Any' });
+		// Both must hold: the language is another one, and the name mentions no dub.
+		const specs = buildLanguageFormat('Swedish', arr).specifications;
+		assertEquals(
+			specs.map((s) => [s.negate, s.required]),
+			[
+				[true, true],
+				[true, true]
+			]
+		);
+		assertEquals(specs[0].fields[0].value, 14);
+	});
+Deno.test('names that say a Swedish dub is included', () => {
+	const dub = new RegExp(dubPattern('Swedish')!, 'i');
+	for (const name of [
+		'WALL-E.2008.NORDiC.ENG.1080p.WEB-DL.H.264.DDP5.1-PiTBULL',
+		'Toy.Story.2.1999.SWE.ENG.1080p.DNSP.WEB-DL.DDP5.1.H.264-X.mkv',
+		'Film.1999.SWEDiSH.1080p.BluRay.x264-X',
+		'Film (1999) Svenskt tal 1080p'
+	])
+		assertEquals(dub.test(name), true, name);
+	for (const name of [
+		'Film.2017.NORDiC.1080p.WEB-DL.H.264-X',
+		'Film.2017.1080p.WEB-DL.SweSub.H264-X',
+		'Film.2017.ENG.SWE.SUBS.1080p-X',
+		'Sweet.Home.2017.1080p.WEB-DL-X',
+		'Film.2017.MULTi.1080p.BluRay-X'
+	])
+		assertEquals(dub.test(name), false, name);
 });
-Deno.test('sonarr refuses every other language', () => {
-	const p = requireLanguage(profile(), 'sonarr', 'Swedish', new Map([['Not Swedish', 2]]));
-	assertEquals(p.formatItems, [
-		{ format: 1, name: 'A', score: 900000 },
-		{ format: 2, name: 'Not Swedish', score: refusedScore }
-	]);
-	const [spec] = buildLanguageFormat('Swedish').specifications;
-	assertEquals([spec.negate, spec.fields[0].value], [true, 14]);
-});
-Deno.test('sonarr never gets a profile without the refusal', () => {
+Deno.test('arr never gets a profile without the refusal', () => {
 	assertThrows(() => requireLanguage(profile(), 'sonarr', 'Swedish', new Map()));
 });
 Deno.test('only known languages are saved', () => {
