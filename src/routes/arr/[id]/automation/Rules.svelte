@@ -7,6 +7,7 @@
 	import Button from '$ui/button/Button.svelte';
 	import { blankGroup, type Rule } from '$shared/chix/rules';
 	import type { Settings, Secrets } from '$shared/chix/settings';
+	import { requirable } from '$shared/chix/language';
 	import { tierKeys, type Kind } from '$shared/chix/classification';
 	export let config: Settings;
 	export let keys: Secrets;
@@ -170,6 +171,23 @@
 	<p>
 		Lock individual titles in Preview. A return to a previous profile is blocked for at least 30
 		days.
+	</p>
+</section>
+<section>
+	<h2>Language</h2>
+	<div class="gridform">
+		<NativeChoice label="Only download this language" bind:value={config.language}>
+			<option value="">As the quality profile says</option>
+			{#each requirable as language}<option value={language}>{language}</option>{/each}
+		</NativeChoice>
+	</div>
+	<p>
+		Applies to every quality profile on this instance only, the next time quality profiles are
+		synced. {kind === 'movie'
+			? 'Radarr gets it as the language of each profile.'
+			: 'Sonarr gets a custom format that refuses other languages.'} A release that names no language
+		counts as the title's original language, so a dub must be marked with its language. Formats that refuse
+		dubs, such as Not Original or English, count as 0 here.
 	</p>
 </section>
 <section>

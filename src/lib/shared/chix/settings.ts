@@ -1,4 +1,5 @@
 import { type Rule, validGroup } from './rules.ts';
+import { requirable } from './language.ts';
 import {
 	classificationDefaults,
 	validateClassification,
@@ -31,6 +32,8 @@ export const defaults = {
 	sameGroup: true,
 	/** How much lower a pack may score than the best one for its season to match the group. */
 	groupScorePercent: 5,
+	/** The only language this instance may download. Empty follows the quality profiles. */
+	language: '',
 	/** Set the profile of newly added titles within minutes, outside the daily limit. */
 	newTitles: false,
 	newMinutes: 10,
@@ -64,6 +67,7 @@ export function validate(s: Settings) {
 	if (s.newMinutes < 1 || s.newMinutes > 1440 || s.savePercent >= 100) return false;
 	if (s.maxTries < 1 || s.maxTries > 5 || s.retryDays < 1) return false;
 	if (s.groupScorePercent > 100) return false;
+	if (s.language && !requirable.includes(s.language)) return false;
 	if (s.perRun > 500 || s.interval > 10080) return false;
 	if (
 		!Number.isSafeInteger(s.fallback) ||
