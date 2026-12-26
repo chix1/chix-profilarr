@@ -16,6 +16,8 @@ import type { SyncArrType } from './mappings.ts';
 import { HttpError } from '$http/types.ts';
 import { logger } from '$logger/logger.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
+import { requiredLanguage } from '$lib/server/chix/language.ts';
+import { languageFormat } from '$shared/chix/language.ts';
 
 const SOURCE = 'Cleanup';
 
@@ -51,6 +53,8 @@ export async function scanForStaleItems(
 	const { selections } = arrSyncQueries.getQualityProfilesSync(instanceId);
 	const expectedQPNames = new Set(selections.map((s) => s.profileName));
 	const expectedCFNames = new Set<string>();
+	const language = requiredLanguage(instanceId);
+	if (language && arrType === 'sonarr') expectedCFNames.add(languageFormat(language));
 
 	for (const sel of selections) {
 		const cache = getCache(sel.databaseId);

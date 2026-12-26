@@ -3,6 +3,11 @@
  * Pushes a single entity to an arr instance (inline, no job queue)
  */
 
+import {
+	requiredLanguage,
+	requireLanguage,
+	syncLanguageFormat
+} from '$lib/server/chix/language.ts';
 import { arrInstancesQueries } from '$db/queries/arrInstances.ts';
 import { arrSyncQueries } from '$db/queries/arrSync.ts';
 import { arrClientOptionsFromInstance, createArrClient } from '$utils/arr/factory.ts';
@@ -179,6 +184,8 @@ export async function syncQualityProfile(
 			}
 		}
 		const formatIdMap = await syncCustomFormats(client, instanceId, instanceType, pcdFormats);
+		const language = requiredLanguage(instanceId);
+		await syncLanguageFormat(client, instanceType, language, formatIdMap);
 
 		// Get quality API mappings
 		const qualityMappings = await getQualityApiMappings(cache, instanceType);
@@ -194,12 +201,11 @@ export async function syncQualityProfile(
 			: undefined;
 
 		// Transform
-		const arrProfile = transformQualityProfile(
-			pcdProfile,
+		const arrProfile = requireLanguage(
+			transformQualityProfile(pcdProfile, instanceType, qualityMappings, formatIdMap, sizes),
 			instanceType,
-			qualityMappings,
-			formatIdMap,
-			sizes
+			language,
+			formatIdMap
 		);
 		arrProfile.name = profileName;
 

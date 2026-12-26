@@ -33,6 +33,11 @@ import {
 } from './transformer.ts';
 import { getCustomFormatsForProfile } from '$pcd/references.ts';
 import { createProfileSizeSource, type ProfileSizeSource } from './sizeSource.ts';
+import {
+	requiredLanguage,
+	requireLanguage,
+	syncLanguageFormat
+} from '$lib/server/chix/language.ts';
 import type { ArrQualityProfile, ArrQualityProfilePayload } from '$arr/types.ts';
 
 // Internal types for sync data
@@ -89,6 +94,7 @@ export class QualityProfileSyncer extends BaseSyncer {
 				return { success: true, itemsSynced: 0 };
 			}
 
+			const language = requiredLanguage(this.instanceId);
 			const priorities = arrSyncQueries.getDatabasePriorities(this.instanceId);
 
 			// Group selections by database
@@ -145,6 +151,7 @@ export class QualityProfileSyncer extends BaseSyncer {
 						this.instanceType,
 						customFormats
 					);
+					await syncLanguageFormat(this.client, this.instanceType, language, formatIdMap);
 					for (const [k, v] of formatIdMap) allFormatIdMap.set(k, v);
 
 					const cache = getCache(databaseId);
@@ -156,6 +163,7 @@ export class QualityProfileSyncer extends BaseSyncer {
 						allFormatIdMap,
 						qualityMappings,
 						existingMap,
+						language,
 						sizeSource
 					);
 					allSyncedProfiles.push(...synced);
@@ -311,6 +319,7 @@ export class QualityProfileSyncer extends BaseSyncer {
 		formatIdMap: Map<string, number>,
 		qualityMappings: Map<string, string>,
 		existingMap: Map<string, ArrQualityProfile>,
+		language: string,
 		sizeSource?: ProfileSizeSource
 	): Promise<SyncedProfileSummary[]> {
 		const syncedProfiles: SyncedProfileSummary[] = [];
@@ -325,12 +334,17 @@ export class QualityProfileSyncer extends BaseSyncer {
 					: null;
 				const sizes = sizeSource ? await sizeSource.forProfile(existing, override) : undefined;
 
-				arrProfile = transformQualityProfile(
-					pcdProfile,
+				arrProfile = requireLanguage(
+					transformQualityProfile(
+						pcdProfile,
+						this.instanceType,
+						qualityMappings,
+						formatIdMap,
+						sizes
+					),
 					this.instanceType,
-					qualityMappings,
-					formatIdMap,
-					sizes
+					language,
+					formatIdMap
 				);
 
 				arrProfile.name = pcdProfile.name;

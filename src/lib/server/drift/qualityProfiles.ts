@@ -22,6 +22,9 @@ import {
 import type { SyncArrType } from '$sync/mappings.ts';
 import type { DriftFieldDiff } from './customFormats.ts';
 import { stringifyCanonical } from './hash.ts';
+import { requiredLanguage } from '$lib/server/chix/language.ts';
+import { languageFormat, refusedScore, refusesDubs } from '$shared/chix/language.ts';
+import { getLanguageForProfile } from '$sync/mappings.ts';
 
 export interface QualityProfileMissingDiff {
 	name: string;
@@ -384,6 +387,32 @@ export function compareQualityProfileDrift(
 	};
 }
 
+/** What the instance's language limit adds to every profile, see chix/language.ts. */
+function withLanguage(
+	expected: QualityProfileDriftExpected,
+	arrType: SyncArrType,
+	language: string
+): QualityProfileDriftExpected {
+	if (!language) return expected;
+	const scores = (expected.managedCustomFormatScores ?? []).map((s) =>
+		refusesDubs(s.name) ? { ...s, score: 0 } : s
+	);
+	if (arrType === 'radarr') {
+		const wanted = getLanguageForProfile(language, arrType);
+		return {
+			...expected,
+			profile: { ...expected.profile, language: wanted },
+			managedCustomFormatScores: scores
+		};
+	}
+	const name = languageFormat(language);
+	return {
+		...expected,
+		managedCustomFormatNames: [...expected.managedCustomFormatNames, name],
+		managedCustomFormatScores: [...scores, { name, score: refusedScore }]
+	};
+}
+
 export async function buildExpectedQualityProfiles(
 	instanceId: number,
 	arrType: SyncArrType,
@@ -418,14 +447,20 @@ export async function buildExpectedQualityProfiles(
 
 		const profile = transformQualityProfile(pcdProfile, arrType, qualityMappings, formatIdMap);
 		profile.name = pcdProfile.name;
-		expected.push({
-			profile,
-			managedCustomFormatNames,
-			managedCustomFormatScores: pcdProfile.customFormats.map((format) => ({
-				name: format.formatName,
-				score: format.score
-			}))
-		});
+		expected.push(
+			withLanguage(
+				{
+					profile,
+					managedCustomFormatNames,
+					managedCustomFormatScores: pcdProfile.customFormats.map((format) => ({
+						name: format.formatName,
+						score: format.score
+					}))
+				},
+				arrType,
+				requiredLanguage(instanceId)
+			)
+		);
 	}
 
 	return expected;
@@ -510,14 +545,20 @@ export async function buildExpectedQualityProfilesPerDatabase(
 				sizeMap
 			);
 			profile.name = pcdProfile.name;
-			profiles.push({
-				profile,
-				managedCustomFormatNames,
-				managedCustomFormatScores: pcdProfile.customFormats.map((format) => ({
-					name: format.formatName,
-					score: format.score
-				}))
-			});
+			profiles.push(
+				withLanguage(
+					{
+						profile,
+						managedCustomFormatNames,
+						managedCustomFormatScores: pcdProfile.customFormats.map((format) => ({
+							name: format.formatName,
+							score: format.score
+						}))
+					},
+					arrType,
+					requiredLanguage(instanceId)
+				)
+			);
 		}
 
 		if (profiles.length > 0) {
