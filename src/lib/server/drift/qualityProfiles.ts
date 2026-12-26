@@ -397,17 +397,13 @@ function withLanguage(
 	const scores = (expected.managedCustomFormatScores ?? []).map((s) =>
 		refusesDubs(s.name) ? { ...s, score: 0 } : s
 	);
-	if (arrType === 'radarr') {
-		const wanted = getLanguageForProfile(language, arrType);
-		return {
-			...expected,
-			profile: { ...expected.profile, language: wanted },
-			managedCustomFormatScores: scores
-		};
-	}
 	const name = languageFormat(language);
 	return {
 		...expected,
+		profile:
+			arrType === 'radarr'
+				? { ...expected.profile, language: getLanguageForProfile('any', arrType) }
+				: expected.profile,
 		managedCustomFormatNames: [...expected.managedCustomFormatNames, name],
 		managedCustomFormatScores: [...scores, { name, score: refusedScore }]
 	};

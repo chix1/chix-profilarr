@@ -1,14 +1,18 @@
 import type { BaseArrClient } from '$arr/base.ts';
 import type { ArrCustomFormat, ArrQualityProfilePayload } from '$arr/types.ts';
 import { getLanguage, getLanguageForProfile, type SyncArrType } from '$sync/mappings.ts';
-import { languageFormat, refusedScore, refusesDubs } from '$shared/chix/language.ts';
+import { dubPattern, languageFormat, refusedScore, refusesDubs } from '$shared/chix/language.ts';
 import { settings } from './store.ts';
 
 /** The only language this instance may download, or '' to follow the quality profiles. */
 export const requiredLanguage = (instance: number) => settings(instance).config.language;
 
-/** Sonarr profiles have no language, so a custom format refuses everything else. */
-export function buildLanguageFormat(language: string): ArrCustomFormat {
+/**
+ * A custom format that refuses everything else. Radarr's own profile language is not used,
+ * because it also refuses dubs whose names only say NORDiC.ENG or SWE.ENG.
+ */
+export function buildLanguageFormat(language: string, arrType: SyncArrType): ArrCustomFormat {
+	const dub = dubPattern(language);
 	return {
 		name: languageFormat(language),
 		includeCustomFormatWhenRenaming: false,
@@ -18,21 +22,32 @@ export function buildLanguageFormat(language: string): ArrCustomFormat {
 				implementation: 'LanguageSpecification',
 				negate: true,
 				required: true,
-				fields: [{ name: 'value', value: getLanguage(language, 'sonarr').id }]
-			}
+				fields: [{ name: 'value', value: getLanguage(language, arrType).id }]
+			},
+			...(dub
+				? [
+						{
+							name: `No ${language} dub in the name`,
+							implementation: 'ReleaseTitleSpecification',
+							negate: true,
+							required: true,
+							fields: [{ name: 'value', value: dub }]
+						}
+					]
+				: [])
 		]
 	};
 }
 
-/** Creates the custom format in Sonarr, or corrects it. Must run before profiles are sent. */
+/** Creates the custom format in Arr, or corrects it. Must run before profiles are sent. */
 export async function syncLanguageFormat(
 	client: BaseArrClient,
 	arrType: SyncArrType,
 	language: string,
 	formatIds: Map<string, number>
 ) {
-	if (!language || arrType !== 'sonarr') return;
-	const format = buildLanguageFormat(language);
+	if (!language) return;
+	const format = buildLanguageFormat(language, arrType);
 	const id = formatIds.get(format.name);
 	if (id !== undefined) await client.updateCustomFormat(id, { ...format, id });
 	else formatIds.set(format.name, (await client.createCustomFormat(format)).id!);
@@ -52,14 +67,13 @@ export function requireLanguage(
 	const formatItems = profile.formatItems.map((f) =>
 		refusesDubs(f.name) ? { ...f, score: 0 } : f
 	);
-	if (arrType === 'radarr')
-		return { ...profile, formatItems, language: getLanguageForProfile(language, arrType) };
 	const name = languageFormat(language);
 	const format = formatIds.get(name);
 	// Never send a profile that would let the wrong language through.
-	if (format === undefined) throw new Error(`Custom format "${name}" is missing in Sonarr`);
+	if (format === undefined) throw new Error(`Custom format "${name}" is missing`);
 	return {
 		...profile,
+		...(arrType === 'radarr' && { language: getLanguageForProfile('any', arrType) }),
 		formatItems: [
 			...formatItems.filter((f) => f.format !== format),
 			{ format, name, score: refusedScore }
