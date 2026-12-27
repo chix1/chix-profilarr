@@ -21,6 +21,7 @@ import { enrich } from './providers.ts';
 import { assign, preview, type Row } from './profiles.ts';
 import { tierOf } from './classification.ts';
 import { effective } from './tiers.ts';
+import { fillSeasons } from './seasons.ts';
 
 const GRAB = 'upgrade-grab';
 const SEARCH = 'new-search';
@@ -251,8 +252,8 @@ export async function newTitles(
 }
 
 /**
- * Slowly works through monitored titles without a file. Arr searches and applies the profile,
- * so nothing is accepted that it would not have taken by itself.
+ * Slowly works through monitored titles without a file. Only releases Arr itself accepts are
+ * used. For series, one release group is preferred for all seasons when that is turned on.
  */
 export async function searchMissing(
 	a: ArrInstance,
@@ -291,7 +292,13 @@ export async function searchMissing(
 		put(a.id, MISSING, searched);
 		history(a.id, t.row, 'missing-search', 'applied', 'Searched because it has no file');
 		if (movie) await (c as RadarrClient).searchMovies([t.id]);
-		else await (c as SonarrClient).searchSeries(t.id);
+		else if (s.sameGroup) {
+			const series = t.row as SonarrSeries;
+			const { grabbed, errors } = await fillSeasons(c as SonarrClient, series, s.groupScorePercent);
+			for (const g of grabbed)
+				history(a.id, series, 'missing-grab', 'applied', `S${g.season} · ${g.release.title}`);
+			for (const e of errors) history(a.id, series, 'missing-search', 'failed', e);
+		} else await (c as SonarrClient).searchSeries(t.id);
 		out.push(`${t.row.title} · searched`);
 	}
 	return out;

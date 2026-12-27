@@ -211,6 +211,8 @@
 		Searches for monitored {kind === 'movie' ? 'movies' : 'series'} without a file, a few at a time and
 		spread over the day. The best known come first. {kind === 'movie' ? 'Radarr' : 'Sonarr'} only takes
 		what the profile accepts. Searches skip the delay profile.
+		{#if kind !== 'movie' && config.sameGroup}Missing seasons come from the same release group when
+			it has them. The rest are filled from other groups.{/if}
 	</p>
 </section>
 <section>

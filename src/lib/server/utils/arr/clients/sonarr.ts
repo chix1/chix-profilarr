@@ -246,6 +246,15 @@ export class SonarrClient extends BaseArrClient {
 		});
 	}
 
+	/** Trigger an automatic search for one season of a series */
+	searchSeason(seriesId: number, seasonNumber: number): Promise<ArrCommand> {
+		return this.post<ArrCommand>(`/api/${this.apiVersion}/command`, {
+			name: 'SeasonSearch',
+			seriesId,
+			seasonNumber
+		});
+	}
+
 	/**
 	 * Get queue items (downloads in progress)
 	 * Returns one record per episode, even for season packs

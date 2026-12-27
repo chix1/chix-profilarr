@@ -1,7 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { acceptable } from '$shared/chix/control.ts';
 import { pickSeasonPacks, version, type Pack } from '$shared/chix/seasons.ts';
-import { replaceSeasons } from '$lib/server/chix/seasons.ts';
+import { fillSeasons, replaceSeasons } from '$lib/server/chix/seasons.ts';
 import { controller } from '$lib/server/chix/control.ts';
 import { save, state } from '$lib/server/chix/store.ts';
 import { SonarrClient } from '$arr/clients/sonarr.ts';
@@ -186,4 +186,83 @@ Deno.test('matching groups never leaves out a season that has an accepted pack',
 			if (usable.length) assertEquals(usable.includes(out.get(s.season)!), true);
 		}
 	}
+});
+
+Deno.test('missing seasons come from one group, and the rest are left to Sonarr', async () => {
+	const stats = (files: number, count = 10, more = {}) => ({
+		monitored: true,
+		statistics: { episodeFileCount: files, episodeCount: count, ...more }
+	});
+	const series = {
+		id: 7,
+		title: 'Show',
+		statistics: { episodeFileCount: 13 },
+		seasons: [
+			{ seasonNumber: 0, ...stats(0) },
+			{ seasonNumber: 1, ...stats(0) },
+			{ seasonNumber: 2, ...stats(0) },
+			{ seasonNumber: 3, ...stats(10) }, // complete
+			{ seasonNumber: 4, ...stats(3) }, // some episodes missing
+			{ seasonNumber: 5, ...stats(0), monitored: false },
+			{ seasonNumber: 6, ...stats(0) }, // only single episodes exist
+			{ seasonNumber: 7, ...stats(0) }, // nothing exists
+			{ seasonNumber: 8, ...stats(0) }, // the search fails
+			{ seasonNumber: 9, ...stats(0, 2, { nextAiring: '2027-01-01' }) }
+		]
+	} as unknown as SonarrSeries;
+	const own = (n: number, more = {}) => ({
+		fullSeason: true,
+		mappedSeriesId: 7,
+		mappedSeasonNumber: n,
+		seeders: 1,
+		quality: { quality: { resolution: 480 } },
+		...more
+	});
+	const releases: Record<number, Pack[]> = {
+		1: [pack('Show.S01.A', 'Alpha', 60, 900, own(1)), pack('Show.S01.B', 'Beta', 9, 910, own(1))],
+		2: [
+			pack('Show.S02.B', 'Beta', 9, 910, own(2)),
+			pack('Show.S02.A', 'Alpha', 9, 990, own(2, { approved: false, rejected: true })),
+			pack('Other.S02.A', 'Alpha', 9, 900, own(2, { mappedSeriesId: 8 }))
+		],
+		6: [pack('Show.S06E01.A', 'Alpha', 1, 900, own(6, { fullSeason: false }))],
+		7: []
+	};
+	const calls: string[] = [];
+	const client = {
+		getReleases: (_: number, n: number) => {
+			calls.push(`look ${n}`);
+			return n === 8 ? Promise.reject(new Error('broken')) : Promise.resolve(releases[n]);
+		},
+		getEpisodeFiles: () => Promise.resolve([{ seasonNumber: 3, releaseGroup: 'Gamma' }]),
+		grabRelease: (r: Pack) => Promise.resolve(calls.push(`grab ${r.title}`)),
+		searchSeason: (_: number, n: number) => Promise.resolve(calls.push(`search ${n}`))
+	} as unknown as SonarrClient;
+	const out = await fillSeasons(client, series, 5);
+	assertEquals(calls, [
+		'look 1',
+		'look 2',
+		'look 6',
+		'look 7',
+		'look 8',
+		'grab Show.S01.B',
+		'grab Show.S02.B',
+		'search 4',
+		'search 6',
+		'search 8',
+		'search 9'
+	]);
+	assertEquals(out.errors, ['Show S8: broken']);
+	assertEquals(
+		out.grabbed.map((g) => g.season),
+		[1, 2]
+	);
+	// A group already in the library is followed when it is about as good.
+	releases[1].push(pack('Show.S01.G', 'Gamma', 9, 900, own(1)));
+	releases[2].push(pack('Show.S02.G', 'Gamma', 9, 900, own(2)));
+	const again = await fillSeasons(client, series, 5);
+	assertEquals(
+		again.grabbed.map((g) => g.release.releaseGroup),
+		['Gamma', 'Gamma']
+	);
 });
