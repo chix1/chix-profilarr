@@ -82,3 +82,71 @@ export async function replaceSeasons(
 	if (grabbed.length) control.seriesGrabbed(series, grabbed);
 	return { grabbed, searches: wanted.length, errors };
 }
+
+/**
+ * Downloads the missing seasons of a series, preferring one release group for all of them.
+ * Only releases Sonarr accepts are used. Whatever a pack cannot fill is left to Sonarr.
+ */
+export async function fillSeasons(
+	c: SonarrClient,
+	series: SonarrSeries,
+	groupScorePercent: number
+): Promise<{ grabbed: { season: number; release: SonarrRelease }[]; errors: string[] }> {
+	const lacking = series.seasons.filter(
+		(s) =>
+			s.seasonNumber > 0 &&
+			s.monitored &&
+			!!s.statistics &&
+			s.statistics.episodeFileCount < s.statistics.episodeCount
+	);
+	// A season with some files, or still airing, is filled episode by episode.
+	const whole = lacking.filter((s) => !s.statistics!.episodeFileCount && !s.statistics!.nextAiring);
+	const rest = new Set(lacking.filter((s) => !whole.includes(s)).map((s) => s.seasonNumber));
+	const errors: string[] = [];
+	const fail = (season: number, e: unknown) =>
+		errors.push(`${series.title} S${season}: ${e instanceof Error ? e.message : 'search failed'}`);
+	const searched: SeasonChoice<SonarrRelease>[] = [];
+	for (const { seasonNumber: season } of whole) {
+		try {
+			const own = (await c.getReleases(series.id, season)).filter(
+				(r) => r.mappedSeriesId === series.id && r.mappedSeasonNumber === season
+			);
+			// Without a size limit here, only what Sonarr itself approves is acceptable.
+			searched.push({
+				season,
+				releases: own.filter((r) => r.fullSeason),
+				limit: Infinity,
+				max: Infinity,
+				score: 0,
+				resolution: 1,
+				minSeeders: 1
+			});
+			if (own.some((r) => !r.fullSeason && r.approved && !r.rejected)) rest.add(season);
+		} catch (e) {
+			fail(season, e);
+			rest.add(season);
+		}
+	}
+	const kept: KeptSeason[] = [];
+	if (searched.length && series.statistics?.episodeFileCount) {
+		const files = await c.getEpisodeFiles(series.id);
+		for (const s of series.seasons) {
+			const group = mainGroup(files.filter((f) => f.seasonNumber === s.seasonNumber));
+			if (group) kept.push({ season: s.seasonNumber, group });
+		}
+	}
+	const grabbed: { season: number; release: SonarrRelease }[] = [];
+	const picks = pickSeasonPacks(searched, kept, groupScorePercent);
+	for (const [season, release] of [...picks].sort((a, b) => a[0] - b[0])) {
+		try {
+			await c.grabRelease(release);
+			grabbed.push({ season, release });
+			rest.delete(season);
+		} catch (e) {
+			fail(season, e);
+			rest.add(season);
+		}
+	}
+	for (const season of [...rest].sort((a, b) => a - b)) await c.searchSeason(series.id, season);
+	return { grabbed, errors };
+}
