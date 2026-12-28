@@ -1,5 +1,7 @@
 import { assertEquals, assertThrows } from '@std/assert';
-import { buildLanguageFormat, requireLanguage } from '$lib/server/chix/language.ts';
+import { save } from '$lib/server/chix/store.ts';
+import { temp } from './fixture.ts';
+import { buildLanguageFormat, lowestScore, requireLanguage } from '$lib/server/chix/language.ts';
 import { dubPattern, refusedScore } from '$shared/chix/language.ts';
 import { defaults, validate } from '$shared/chix/settings.ts';
 import type { ArrQualityProfilePayload } from '$arr/types.ts';
@@ -44,11 +46,13 @@ Deno.test('names that say a Swedish dub is included', () => {
 		'WALL-E.2008.NORDiC.ENG.1080p.WEB-DL.H.264.DDP5.1-PiTBULL',
 		'Toy.Story.2.1999.SWE.ENG.1080p.DNSP.WEB-DL.DDP5.1.H.264-X.mkv',
 		'Film.1999.SWEDiSH.1080p.BluRay.x264-X',
+		'DuckTales.S02.NORDiC.WEB-DL.AAC2.0.H.264-BONDE',
 		'Film (1999) Svenskt tal 1080p'
 	])
 		assertEquals(dub.test(name), true, name);
 	for (const name of [
-		'Film.2017.NORDiC.1080p.WEB-DL.H.264-X',
+		'Film.2017.NORDiCSUBS.1080p.WEB-DL.H.264-X',
+		'Film.2017.NORDiC.SUBS.1080p.WEB-DL.H.264-X',
 		'Film.2017.1080p.WEB-DL.SweSub.H264-X',
 		'Film.2017.ENG.SWE.SUBS.1080p-X',
 		'Sweet.Home.2017.1080p.WEB-DL-X',
@@ -73,3 +77,14 @@ Deno.test('formats that refuse dubs are ignored', () => {
 	assertEquals([score('radarr', 'Swedish'), score('sonarr', 'Swedish')], [0, 0]);
 	assertEquals(score('radarr', ''), -999999);
 });
+Deno.test('unknown groups are accepted from 0 when that is turned on', () =>
+	temp(() => {
+		assertEquals(lowestScore(1, 200000), 200000);
+		save(1, { ...structuredClone(defaults), unknownGroups: true }, {}, 0, true);
+		assertEquals(
+			[200000, 0, -50].map((n) => lowestScore(1, n)),
+			[0, 0, -50]
+		);
+		return Promise.resolve();
+	})
+);

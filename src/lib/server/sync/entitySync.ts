@@ -4,6 +4,7 @@
  */
 
 import {
+	lowestScore,
 	requiredLanguage,
 	requireLanguage,
 	syncLanguageFormat
@@ -207,6 +208,7 @@ export async function syncQualityProfile(
 			language,
 			formatIdMap
 		);
+		arrProfile.minFormatScore = lowestScore(instanceId, arrProfile.minFormatScore);
 		arrProfile.name = profileName;
 
 		// Push

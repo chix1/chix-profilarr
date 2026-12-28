@@ -180,13 +180,18 @@
 			<option value="">As the quality profile says</option>
 			{#each requirable as language}<option value={language}>{language}</option>{/each}
 		</NativeChoice>
+		<Toggle
+			bind:checked={config.unknownGroups}
+			label="Accept release groups the profile does not know"
+		/>
 	</div>
 	<p>
 		Applies to every quality profile on this instance only, the next time quality profiles are
 		synced. A custom format refuses everything else. A release that names no language counts as the
-		title's original language. Dubs count when the name says so, such as SWEDiSH, SWE.ENG or
-		NORDiC.ENG. NORDiC alone does not, because it often means subtitles. Formats that refuse dubs,
-		such as Not Original or English, count as 0 here.
+		title's original language. Dubs count when the name says so, such as SWEDiSH, SWE.ENG or NORDiC.
+		What MULTi means is set per indexer in Arr, as Multi Languages. Formats that refuse dubs, such
+		as Not Original or English, count as 0 here. Unknown groups are accepted from score 0, and known
+		better releases still come first.
 	</p>
 </section>
 <section>
