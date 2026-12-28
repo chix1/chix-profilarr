@@ -8,8 +8,15 @@ import { settings } from './store.ts';
 export const requiredLanguage = (instance: number) => settings(instance).config.language;
 
 /**
+ * The lowest score a profile accepts on this instance. Releases from groups no format knows
+ * score about 0, which most profiles refuse. Unwanted formats still end up below 0.
+ */
+export const lowestScore = (instance: number, profileMinimum: number) =>
+	settings(instance).config.unknownGroups ? Math.min(profileMinimum, 0) : profileMinimum;
+
+/**
  * A custom format that refuses everything else. Radarr's own profile language is not used,
- * because it also refuses dubs whose names only say NORDiC.ENG or SWE.ENG.
+ * because it also refuses dubs whose names only say NORDiC or SWE.ENG.
  */
 export function buildLanguageFormat(language: string, arrType: SyncArrType): ArrCustomFormat {
 	const dub = dubPattern(language);

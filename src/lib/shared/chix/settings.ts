@@ -34,6 +34,8 @@ export const defaults = {
 	groupScorePercent: 5,
 	/** The only language this instance may download. Empty follows the quality profiles. */
 	language: '',
+	/** Accept releases from groups the quality profiles do not know. */
+	unknownGroups: false,
 	/** Set the profile of newly added titles within minutes, outside the daily limit. */
 	newTitles: false,
 	newMinutes: 10,

@@ -34,6 +34,7 @@ import {
 import { getCustomFormatsForProfile } from '$pcd/references.ts';
 import { createProfileSizeSource, type ProfileSizeSource } from './sizeSource.ts';
 import {
+	lowestScore,
 	requiredLanguage,
 	requireLanguage,
 	syncLanguageFormat
@@ -346,6 +347,7 @@ export class QualityProfileSyncer extends BaseSyncer {
 					language,
 					formatIdMap
 				);
+				arrProfile.minFormatScore = lowestScore(this.instanceId, arrProfile.minFormatScore);
 
 				arrProfile.name = pcdProfile.name;
 
