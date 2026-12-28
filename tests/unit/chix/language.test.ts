@@ -47,6 +47,7 @@ Deno.test('names that say a Swedish dub is included', () => {
 		'Toy.Story.2.1999.SWE.ENG.1080p.DNSP.WEB-DL.DDP5.1.H.264-X.mkv',
 		'Film.1999.SWEDiSH.1080p.BluRay.x264-X',
 		'DuckTales.S02.NORDiC.WEB-DL.AAC2.0.H.264-BONDE',
+		'Film.1995.SCANDiC.DVDRip.x264-X',
 		'Film (1999) Svenskt tal 1080p'
 	])
 		assertEquals(dub.test(name), true, name);

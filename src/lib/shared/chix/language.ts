@@ -21,7 +21,7 @@ export const refusedScore = -9_999_999;
 export const refusesDubs = (format: string) => /^not original\b/i.test(format);
 export const languageFormat = (language: string) => `Not ${language}`;
 
-const nordic = 'nordic';
+const nordic = 'nordic|scandic|scandinavian';
 const marks: Record<string, string> = {
 	Swedish: `swe|swedish|svenskt?[ ._-]+tal|${nordic}`,
 	Danish: `dan|danish|${nordic}`,
