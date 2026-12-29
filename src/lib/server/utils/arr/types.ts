@@ -46,6 +46,7 @@ export interface RadarrMovie {
 	year?: number;
 	qualityProfileId: number;
 	hasFile: boolean;
+	movieFile?: RadarrMovieFile;
 	movieFileId?: number;
 	monitored?: boolean;
 	minimumAvailability?: string;
@@ -212,6 +213,8 @@ export interface RadarrQueueItem {
 	movieId: number;
 	title: string;
 	status: string;
+	trackedDownloadState?: string;
+	statusMessages?: { title?: string; messages?: string[] }[];
 	quality: {
 		quality: { id: number; name: string; source?: string; resolution?: number };
 		revision?: { version: number; real: number; isRepack?: boolean };

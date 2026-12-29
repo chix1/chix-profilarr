@@ -2,10 +2,22 @@ import { assertEquals, assertThrows } from '@std/assert';
 import { save } from '$lib/server/chix/store.ts';
 import { temp } from './fixture.ts';
 import { buildLanguageFormat, lowestScore, requireLanguage } from '$lib/server/chix/language.ts';
-import { dubPattern, refusedScore, titlePattern } from '$shared/chix/language.ts';
+import {
+	dubPattern,
+	lacksAudio,
+	refusedScore,
+	spokenPattern,
+	spokenScore,
+	titlePattern
+} from '$shared/chix/language.ts';
 import { defaults, validate } from '$shared/chix/settings.ts';
 import type { ArrQualityProfilePayload } from '$arr/types.ts';
 
+const ids = () =>
+	new Map([
+		['Not Swedish', 2],
+		['Swedish audio in the name', 9]
+	]);
 const profile = () =>
 	({
 		name: 'P',
@@ -23,10 +35,11 @@ Deno.test('no language leaves the profile as it is', () => {
 });
 for (const arr of ['radarr', 'sonarr'] as const)
 	Deno.test(`${arr} refuses every other language`, () => {
-		const p = requireLanguage(profile(), arr, 'Swedish', new Map([['Not Swedish', 2]]));
+		const p = requireLanguage(profile(), arr, 'Swedish', ids());
 		assertEquals(p.formatItems, [
 			{ format: 1, name: 'A', score: 900000 },
-			{ format: 2, name: 'Not Swedish', score: refusedScore }
+			{ format: 2, name: 'Not Swedish', score: refusedScore },
+			{ format: 9, name: 'Swedish audio in the name', score: spokenScore }
 		]);
 		assertEquals(p.language, { id: -1, name: 'Any' });
 		// Both must hold: the language is another one, and the name mentions no dub.
@@ -72,9 +85,7 @@ Deno.test('formats that refuse dubs are ignored', () => {
 	const p = profile();
 	p.formatItems.push({ format: 3, name: 'Not Original or English', score: -999999 });
 	const score = (arr: 'radarr' | 'sonarr', language: string) =>
-		requireLanguage(p, arr, language, new Map([['Not Swedish', 2]])).formatItems.find(
-			(f) => f.format === 3
-		)?.score;
+		requireLanguage(p, arr, language, ids()).formatItems.find((f) => f.format === 3)?.score;
 	assertEquals([score('radarr', 'Swedish'), score('sonarr', 'Swedish')], [0, 0]);
 	assertEquals(score('radarr', ''), -999999);
 });
@@ -116,4 +127,28 @@ Deno.test('titles the metadata has in the wrong language', () => {
 		specs.every((s) => s.negate && s.required),
 		true
 	);
+});
+Deno.test('names with spoken audio come before NORDiC alone', () => {
+	const spoken = new RegExp(spokenPattern('Swedish')!, 'i');
+	for (const name of [
+		'Zootopia.2.2025.NORDiC.ENG.1080p.WEB-DL.H.264.DDP5.1.Atmos-X',
+		'An.American.Tail.1986.NORDiC.ENG1080p.WEB-DL.H.264.DD5.1-X',
+		'Film.1999.SWEDiSH.1080p.BluRay.x264-X',
+		'Film.1999.SWE.ENG.1080p.WEB-DL-X'
+	])
+		assertEquals(spoken.test(name), true, name);
+	for (const name of [
+		'Zootopia.2.2025.NORDiC.1080p.WEB-DL.H.264.DDP5.1.Atmos-X',
+		'Film.2017.NORDiC.ENG.SUBS.1080p.WEB-DL-X',
+		'Film.2017.NORDiC.ENGLAND.1080p-X',
+		'Film.2017.ENG.1080p-X'
+	])
+		assertEquals(spoken.test(name), false, name);
+	assertEquals(spokenPattern('English'), undefined);
+});
+Deno.test('only fully marked files can lack a language', () => {
+	for (const tracks of ['eng', 'eng/dan', 'en', 'fi/en/ja'])
+		assertEquals(lacksAudio(tracks, 'Swedish'), true, tracks);
+	for (const tracks of [undefined, '', 'und', 'eng/und', 'eng/swe', 'da/en/sv', 'eng/', 'sv-SE'])
+		assertEquals(lacksAudio(tracks, 'Swedish'), false, String(tracks));
 });
