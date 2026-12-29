@@ -2,7 +2,7 @@ import { assertEquals, assertThrows } from '@std/assert';
 import { save } from '$lib/server/chix/store.ts';
 import { temp } from './fixture.ts';
 import { buildLanguageFormat, lowestScore, requireLanguage } from '$lib/server/chix/language.ts';
-import { dubPattern, refusedScore } from '$shared/chix/language.ts';
+import { dubPattern, refusedScore, titlePattern } from '$shared/chix/language.ts';
 import { defaults, validate } from '$shared/chix/settings.ts';
 import type { ArrQualityProfilePayload } from '$arr/types.ts';
 
@@ -89,3 +89,31 @@ Deno.test('unknown groups are accepted from 0 when that is turned on', () =>
 		return Promise.resolve();
 	})
 );
+Deno.test('titles the metadata has in the wrong language', () => {
+	const title = new RegExp(
+		titlePattern('Tjuvarnas jul\n\nSöndagsparty med Filip & Fredrik\nHöök\n')!,
+		'i'
+	);
+	for (const name of [
+		'Tjuvarnas.jul.S01.1080p.WEB.h264-X',
+		'Tjuvarnas Jul (2011) S01 720p',
+		'Sondagsparty.med.Filip.och.Fredrik.S01E02.720p-X',
+		'Söndagsparty med Filip & Fredrik S01',
+		'Hook.2007.S01.DVDRip-X',
+		'Höök S01 WEB'
+	])
+		assertEquals(title.test(name), true, name);
+	for (const name of [
+		'Hook.and.Ladder.2010.1080p-X',
+		'Captain.Hook.S01.1080p-X',
+		'Tjuvarnas.konung.S01'
+	])
+		assertEquals(title.test(name), false, name);
+	assertEquals(titlePattern(' \n'), undefined);
+	const specs = buildLanguageFormat('Swedish', 'sonarr', 'Tjuvarnas jul').specifications;
+	assertEquals(specs.length, 3);
+	assertEquals(
+		specs.every((s) => s.negate && s.required),
+		true
+	);
+});

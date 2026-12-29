@@ -185,13 +185,26 @@
 			label="Accept release groups the profile does not know"
 		/>
 	</div>
+	{#if config.language}
+		<div class="mt-4">
+			<FormInput
+				label={`Titles that are ${config.language} although Arr says otherwise, one per line`}
+				name="config-nativeTitles"
+				textarea
+				rows={6}
+				bind:value={config.nativeTitles}
+			/>
+		</div>
+	{/if}
 	<p>
 		Applies to every quality profile on this instance only, the next time quality profiles are
 		synced. A custom format refuses everything else. A release that names no language counts as the
 		title's original language. Dubs count when the name says so, such as SWEDiSH, SWE.ENG or NORDiC.
 		What MULTi means is set per indexer in Arr, as Multi Languages. Formats that refuse dubs, such
 		as Not Original or English, count as 0 here. Unknown groups are accepted from score 0, and known
-		better releases still come first.
+		better releases still come first. Arr takes the original language from its metadata, which is
+		sometimes wrong. Releases named after a listed title, followed by a year or season, are
+		accepted.
 	</p>
 </section>
 <section>

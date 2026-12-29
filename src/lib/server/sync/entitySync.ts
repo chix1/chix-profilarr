@@ -5,6 +5,7 @@
 
 import {
 	lowestScore,
+	nativeTitles,
 	requiredLanguage,
 	requireLanguage,
 	syncLanguageFormat
@@ -186,7 +187,7 @@ export async function syncQualityProfile(
 		}
 		const formatIdMap = await syncCustomFormats(client, instanceId, instanceType, pcdFormats);
 		const language = requiredLanguage(instanceId);
-		await syncLanguageFormat(client, instanceType, language, formatIdMap);
+		await syncLanguageFormat(client, instanceType, language, formatIdMap, nativeTitles(instanceId));
 
 		// Get quality API mappings
 		const qualityMappings = await getQualityApiMappings(cache, instanceType);
