@@ -91,7 +91,7 @@ export type Choice = {
 	blocked?: Set<string>;
 };
 /** Arr refuses these only because the current file is already good enough. */
-const notBetter =
+export const notBetter =
 	/meets cutoff|within Custom Format score increment|equal or higher Custom Format score/i;
 /** Not the movie or series itself. */
 const notTheTitle = /rifftrax|\bcommentary\b|\bfan[ ._-]?edit\b/i;

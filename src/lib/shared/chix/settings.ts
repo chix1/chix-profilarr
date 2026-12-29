@@ -36,6 +36,8 @@ export const defaults = {
 	language: '',
 	/** Titles in that language that the metadata calls something else, one per line. */
 	nativeTitles: '',
+	/** Replace dubbed movies whose file turns out to lack the language. */
+	checkAudio: false,
 	/** Accept releases from groups the quality profiles do not know. */
 	unknownGroups: false,
 	/** Set the profile of newly added titles within minutes, outside the daily limit. */

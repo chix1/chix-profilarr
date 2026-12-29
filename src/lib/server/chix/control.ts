@@ -22,6 +22,7 @@ import { assign, preview, type Row } from './profiles.ts';
 import { tierOf } from './classification.ts';
 import { effective } from './tiers.ts';
 import { fillSeasons } from './seasons.ts';
+import { fixAudio } from './audio.ts';
 
 const GRAB = 'upgrade-grab';
 const SEARCH = 'new-search';
@@ -314,6 +315,8 @@ export async function check(a: ArrInstance, c: Arr, s: Settings, secrets: Secret
 	}
 	if (s.enabled && s.newTitles) results.push(...(await newTitles(a, c, s, secrets, rows)));
 	if (s.enabled) results.push(...(await searchMissing(a, c, s, rows)));
+	if (s.enabled && s.checkAudio && c instanceof RadarrClient)
+		results.push(...(await fixAudio(a, c, s, rows as RadarrMovie[])));
 	return results;
 }
 

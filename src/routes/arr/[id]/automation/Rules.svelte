@@ -184,6 +184,12 @@
 			bind:checked={config.unknownGroups}
 			label="Accept release groups the profile does not know"
 		/>
+		{#if config.language && kind === 'movie'}
+			<Toggle
+				bind:checked={config.checkAudio}
+				label={`Replace dubbed movies without ${config.language} audio`}
+			/>
+		{/if}
 	</div>
 	{#if config.language}
 		<div class="mt-4">
@@ -204,7 +210,10 @@
 		as Not Original or English, count as 0 here. Unknown groups are accepted from score 0, and known
 		better releases still come first. Arr takes the original language from its metadata, which is
 		sometimes wrong. Releases named after a listed title, followed by a year or season, are
-		accepted.
+		accepted. NORDiC alone often means subtitles only, so NORDiC.ENG and SWEDiSH come first. When
+		dubbed movies are checked, a file without the language is replaced with a release that names it.
+		The old file is kept until the new one is downloaded, and nothing is removed from the download
+		client.
 	</p>
 </section>
 <section>

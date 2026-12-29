@@ -23,7 +23,7 @@ import type { SyncArrType } from '$sync/mappings.ts';
 import type { DriftFieldDiff } from './customFormats.ts';
 import { stringifyCanonical } from './hash.ts';
 import { lowestScore, requiredLanguage } from '$lib/server/chix/language.ts';
-import { languageFormat, refusedScore, refusesDubs } from '$shared/chix/language.ts';
+import { limitFormats, refusesDubs } from '$shared/chix/language.ts';
 import { getLanguageForProfile } from '$sync/mappings.ts';
 
 export interface QualityProfileMissingDiff {
@@ -397,15 +397,15 @@ function withLanguage(
 	const scores = (expected.managedCustomFormatScores ?? []).map((s) =>
 		refusesDubs(s.name) ? { ...s, score: 0 } : s
 	);
-	const name = languageFormat(language);
+	const added = limitFormats(language);
 	return {
 		...expected,
 		profile:
 			arrType === 'radarr'
 				? { ...expected.profile, language: getLanguageForProfile('any', arrType) }
 				: expected.profile,
-		managedCustomFormatNames: [...expected.managedCustomFormatNames, name],
-		managedCustomFormatScores: [...scores, { name, score: refusedScore }]
+		managedCustomFormatNames: [...expected.managedCustomFormatNames, ...added.map((f) => f.name)],
+		managedCustomFormatScores: [...scores, ...added]
 	};
 }
 

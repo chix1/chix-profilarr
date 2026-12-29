@@ -4,8 +4,10 @@ import { getLanguage, getLanguageForProfile, type SyncArrType } from '$sync/mapp
 import {
 	dubPattern,
 	languageFormat,
-	refusedScore,
+	limitFormats,
 	refusesDubs,
+	spokenFormat,
+	spokenPattern,
 	titlePattern
 } from '$shared/chix/language.ts';
 import { settings } from './store.ts';
@@ -60,7 +62,27 @@ export function buildLanguageFormat(
 	};
 }
 
-/** Creates the custom format in Arr, or corrects it. Must run before profiles are sent. */
+/** A custom format that ranks names with spoken audio before NORDiC alone. */
+export function buildSpokenFormat(language: string): ArrCustomFormat | undefined {
+	const pattern = spokenPattern(language);
+	if (!pattern) return undefined;
+	const name = spokenFormat(language);
+	return {
+		name,
+		includeCustomFormatWhenRenaming: false,
+		specifications: [
+			{
+				name,
+				implementation: 'ReleaseTitleSpecification',
+				negate: false,
+				required: true,
+				fields: [{ name: 'value', value: pattern }]
+			}
+		]
+	};
+}
+
+/** Creates the custom formats in Arr, or corrects them. Must run before profiles are sent. */
 export async function syncLanguageFormat(
 	client: BaseArrClient,
 	arrType: SyncArrType,
@@ -69,10 +91,13 @@ export async function syncLanguageFormat(
 	titles: string
 ) {
 	if (!language) return;
-	const format = buildLanguageFormat(language, arrType, titles);
-	const id = formatIds.get(format.name);
-	if (id !== undefined) await client.updateCustomFormat(id, { ...format, id });
-	else formatIds.set(format.name, (await client.createCustomFormat(format)).id!);
+	const formats = [buildLanguageFormat(language, arrType, titles), buildSpokenFormat(language)];
+	for (const format of formats) {
+		if (!format) continue;
+		const id = formatIds.get(format.name);
+		if (id !== undefined) await client.updateCustomFormat(id, { ...format, id });
+		else formatIds.set(format.name, (await client.createCustomFormat(format)).id!);
+	}
 }
 
 /**
@@ -89,16 +114,15 @@ export function requireLanguage(
 	const formatItems = profile.formatItems.map((f) =>
 		refusesDubs(f.name) ? { ...f, score: 0 } : f
 	);
-	const name = languageFormat(language);
-	const format = formatIds.get(name);
-	// Never send a profile that would let the wrong language through.
-	if (format === undefined) throw new Error(`Custom format "${name}" is missing`);
+	const added = limitFormats(language).map(({ name, score }) => {
+		const format = formatIds.get(name);
+		// Never send a profile that would let the wrong language through.
+		if (format === undefined) throw new Error(`Custom format "${name}" is missing`);
+		return { format, name, score };
+	});
 	return {
 		...profile,
 		...(arrType === 'radarr' && { language: getLanguageForProfile('any', arrType) }),
-		formatItems: [
-			...formatItems.filter((f) => f.format !== format),
-			{ format, name, score: refusedScore }
-		]
+		formatItems: [...formatItems.filter((f) => !added.some((x) => x.format === f.format)), ...added]
 	};
 }
