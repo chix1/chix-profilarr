@@ -35,6 +35,7 @@ import { getCustomFormatsForProfile } from '$pcd/references.ts';
 import { createProfileSizeSource, type ProfileSizeSource } from './sizeSource.ts';
 import {
 	lowestScore,
+	nativeTitles,
 	requiredLanguage,
 	requireLanguage,
 	syncLanguageFormat
@@ -152,7 +153,13 @@ export class QualityProfileSyncer extends BaseSyncer {
 						this.instanceType,
 						customFormats
 					);
-					await syncLanguageFormat(this.client, this.instanceType, language, formatIdMap);
+					await syncLanguageFormat(
+						this.client,
+						this.instanceType,
+						language,
+						formatIdMap,
+						nativeTitles(this.instanceId)
+					);
 					for (const [k, v] of formatIdMap) allFormatIdMap.set(k, v);
 
 					const cache = getCache(databaseId);

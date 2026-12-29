@@ -1,11 +1,20 @@
 import type { BaseArrClient } from '$arr/base.ts';
 import type { ArrCustomFormat, ArrQualityProfilePayload } from '$arr/types.ts';
 import { getLanguage, getLanguageForProfile, type SyncArrType } from '$sync/mappings.ts';
-import { dubPattern, languageFormat, refusedScore, refusesDubs } from '$shared/chix/language.ts';
+import {
+	dubPattern,
+	languageFormat,
+	refusedScore,
+	refusesDubs,
+	titlePattern
+} from '$shared/chix/language.ts';
 import { settings } from './store.ts';
 
 /** The only language this instance may download, or '' to follow the quality profiles. */
 export const requiredLanguage = (instance: number) => settings(instance).config.language;
+
+/** Titles in that language that the metadata calls something else. */
+export const nativeTitles = (instance: number) => settings(instance).config.nativeTitles;
 
 /**
  * The lowest score a profile accepts on this instance. Releases from groups no format knows
@@ -18,8 +27,15 @@ export const lowestScore = (instance: number, profileMinimum: number) =>
  * A custom format that refuses everything else. Radarr's own profile language is not used,
  * because it also refuses dubs whose names only say NORDiC or SWE.ENG.
  */
-export function buildLanguageFormat(language: string, arrType: SyncArrType): ArrCustomFormat {
-	const dub = dubPattern(language);
+export function buildLanguageFormat(
+	language: string,
+	arrType: SyncArrType,
+	titles = ''
+): ArrCustomFormat {
+	const names = [
+		[`No ${language} dub in the name`, dubPattern(language)],
+		[`Not a title known to be ${language}`, titlePattern(titles)]
+	];
 	return {
 		name: languageFormat(language),
 		includeCustomFormatWhenRenaming: false,
@@ -31,17 +47,15 @@ export function buildLanguageFormat(language: string, arrType: SyncArrType): Arr
 				required: true,
 				fields: [{ name: 'value', value: getLanguage(language, arrType).id }]
 			},
-			...(dub
-				? [
-						{
-							name: `No ${language} dub in the name`,
-							implementation: 'ReleaseTitleSpecification',
-							negate: true,
-							required: true,
-							fields: [{ name: 'value', value: dub }]
-						}
-					]
-				: [])
+			...names
+				.filter(([, pattern]) => pattern)
+				.map(([name, pattern]) => ({
+					name: name!,
+					implementation: 'ReleaseTitleSpecification',
+					negate: true,
+					required: true,
+					fields: [{ name: 'value', value: pattern }]
+				}))
 		]
 	};
 }
@@ -51,10 +65,11 @@ export async function syncLanguageFormat(
 	client: BaseArrClient,
 	arrType: SyncArrType,
 	language: string,
-	formatIds: Map<string, number>
+	formatIds: Map<string, number>,
+	titles: string
 ) {
 	if (!language) return;
-	const format = buildLanguageFormat(language, arrType);
+	const format = buildLanguageFormat(language, arrType, titles);
 	const id = formatIds.get(format.name);
 	if (id !== undefined) await client.updateCustomFormat(id, { ...format, id });
 	else formatIds.set(format.name, (await client.createCustomFormat(format)).id!);
